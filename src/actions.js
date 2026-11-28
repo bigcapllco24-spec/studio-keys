@@ -409,8 +409,11 @@ function onePart(list,depth){
     if(L&&(L.actions||[]).length&&L.actions.every(a=>/^(groove|hats)$/.test(a.type))){ BATCH.local=L; return L.actions.map(normAction).filter(a=>a&&ACT[a.type]); } }catch(e){ console.warn('feel words',e); } }
   for(let a of list){
     /* "half time" never switches the song to dubstep unless dubstep is said */
-    if(feelW==='half'&&/^(style|vibe)$/.test(a.type)&&!a.ref&&!a.artist&&pickStyle(a.style||a.value)==='dubstep'&&PROJ.style&&PROJ.style!=='dubstep'){ dropped.push(a); continue; }
-    if(feelW==='half'&&a.type==='add_drums'&&a.feel==null&&!/\bdubstep\b/.test(lc)) a=Object.assign({},a,{feel:'half'});
+    if(feelW==='half'&&/^(style|vibe)$/.test(a.type)&&!a.ref&&!a.artist&&pickStyle(a.style||a.value)==='dubstep'&&PROJ.style&&PROJ.style!=='dubstep'){
+      if(PROJ.tracks.some(t=>t.role==='drums'&&t.recipe)&&!list.some(b=>(b.type==='groove'&&(b.feel!=null||b.kick==='halftime'))||b.type==='add_drums')&&!out.some(b=>b.type==='groove'&&b.feel)) out.push({type:'groove',track:'drums',feel:'half'});
+      dropped.push(a); continue; }
+    if(feelW&&a.type==='groove'&&a.kick==='halftime'&&a.feel==null){ a=Object.assign({},a,{feel:feelW}); delete a.kick; }
+    if(feelW==='half'&&a.type==='add_drums'&&a.feel==null) a=Object.assign({},a,{feel:'half'});
     if(kept.size){ const r0=actRole(a);
       if(r0&&kept.has(r0)&&a.type!=='transport'){ dropped.push(a); continue; }
       if(/^(vibe|style|new_project|arrange)$/.test(a.type)&&!whole){ dropped.push(a); continue; }
@@ -578,6 +581,7 @@ const ACT={
     return artist?`Vibe: ${artist.name}, ${artist.desc} (${CTRL.bpm} BPM, ${keyName(projectKey())})`:`Vibe: ${STYLES[s].name}, ${CTRL.bpm} BPM`; },
   add_drums(a){ const {s,artist}=resolveVibe(a); adoptVibe(s,artist,a,true);
     const base=grooveRecipe(s,artist), rec=grooveRecipe(s,artist,grooveOver(a,base.swing,base)), seed=+a.seed||newSeed();
+    if(rec.feel!=='half'||/^(halftime|trap|drill)$/.test(rec.kick)) delete rec.feel; /* dubstep, trap and drill are half time already */
     const kit=resolveInst(a.kit||a.instrument,'drums')||(artist&&artist.sounds.kit)||STYLES[s].kit, I=loadI(kit);
     const g=makeGroove(rec,L_(),seed); if(BATCH.swing!=null) BATCH.swingShown=true;
     addTrack({role:'drums',inst:kit,zone:'pads',gen:true,name:'Drums',events:g.events,recipe:rec,seed,style:s,ref:artist?artist.name:undefined,desc:g.desc},{replaceRole:'drums'});
