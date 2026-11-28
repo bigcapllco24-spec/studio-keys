@@ -648,6 +648,19 @@ try {
     a15.half.style === 'dnb' && a15.half.bpm === 174 && a15.half.kit && a15.half.bass && a15.half.back0 === '4/12' && a15.half.back === '8' && a15.half.steps === 1 && a15.half.said && a15.dbl === '4/12' && a15.dub.style === 'dubstep' && a15.dub.bpm === 140 && /^8/.test(a15.dub.back), JSON.stringify({ half: a15.half, dbl: a15.dbl, dub: a15.dub }));
   ok('AI-15: "faster hi hats" on Ben Böhmer gives more hats, "slower hats" fewer; "make the hats faster" on Metro Boomin trap gives 16ths with rolls and stays trap',
     a15.bohmer.after > a15.bohmer.before && a15.bohmer.said && a15.slower.after < a15.slower.before && a15.trap.after > a15.trap.before && a15.trap.rolls > 0 && a15.trap.style === 'trap' && a15.trap.said, JSON.stringify({ bohmer: a15.bohmer, slower: a15.slower, trap: a15.trap }));
+  // AI-15 fix 1 (QA 28 Nov): the half-time / hats words replace only the AI's wrong bits; a tempo the user named and other requests stay. Offline compounds keep both halves
+  const a15b = await E(async () => { const W = ms => new Promise(r => setTimeout(r, ms)), R = {}, D = () => PROJ.tracks.find(t => t.role === 'drums'), Bs = () => PROJ.tracks.filter(t => t.role === 'bass').map(t => JSON.stringify(t.events)).join('|');
+    const back = () => [...new Set(D().events.filter(e => (e.n === 38 || e.n === 39) && e.v > 0.6).map(e => Math.round((e.b % 4) * 4)))].sort((a, b) => a - b).join('/');
+    const setup = async () => { await newSong('Smoke AI-15b'); ASSIST.engine = null; ASSIST.voice = false; ASSIST.focus = null; LAST_TEXT.text = ''; runActions([{ type: 'vibe', ref: 'Pendulum' }, { type: 'add_drums', ref: 'Pendulum', seed: 1501 }]); await W(60); runActions([{ type: 'add_bass', seed: 1599 }]); await W(60); loopStop(); };
+    const ai = (text, acts) => { ASSIST.engine = 'llama'; LAST_TEXT.text = text; let r; try { r = runActions(acts).join(' / '); } finally { ASSIST.engine = null; } return r; };
+    await setup(); let r = ai('make it half time at 160 bpm', [{ type: 'groove', feel: 'half' }, { type: 'tempo', bpm: 160 }]); R.tempo = { bpm: Math.round(CTRL.bpm), back: back(), said: /160 BPM/.test(r) && !/still 174/.test(r) };
+    await setup(); r = ai('faster hats and add a clap', [{ type: 'hats', pattern: '16th' }, { type: 'groove', claps: true }]); R.clap = { hats: D().recipe.hats, back: D().recipe.back };
+    await setup(); r = ai('make it half time', [{ type: 'tempo', bpm: 87 }, { type: 'style', style: 'dubstep' }]); R.bad = { bpm: Math.round(CTRL.bpm), style: PROJ.style, back: back() };
+    await setup(); LAST_TEXT.text = ''; await handleRequest('can you do the drums half-time and add an open hat'); loopStop(); await W(40); R.off1 = { feel: D().recipe.feel, open: !!D().recipe.open, back: back() };
+    await setup(); const b0 = Bs(); await handleRequest('half time drums and a new bassline'); loopStop(); await W(40); R.off2 = { feel: D().recipe.feel, bass: Bs() !== b0 };
+    return R; });
+  ok('AI-15 fix 1: mocked AI "make it half time at 160 bpm" plays 160 with the snare on 3 (reply says 160); "faster hats and add a clap" keeps the clap; a halved tempo and dubstep switch the user never asked for are dropped; offline "do the drums half-time and add an open hat" and "half time drums and a new bassline" keep both halves',
+    a15b.tempo.bpm === 160 && a15b.tempo.back === '8' && a15b.tempo.said && a15b.clap.hats === '16th' && a15b.clap.back === 'clap' && a15b.bad.bpm === 174 && a15b.bad.style === 'dnb' && a15b.bad.back === '8' && a15b.off1.feel === 'half' && a15b.off1.open && a15b.off2.feel === 'half' && a15b.off2.bass, JSON.stringify(a15b));
 } catch (e) { ok('test run', false, e.message); }
 ok('no page errors', !errs.length, errs.slice(0, 3).join(' | '));
 await b.close();

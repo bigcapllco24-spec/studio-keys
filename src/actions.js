@@ -383,6 +383,35 @@ const volDir=said=>/\b(softer|quieter|more quiet|down|lower|less|too loud|too mu
 /* an absolute volume that goes against the words ("the melody is too quiet" sent as volume 20 from 40): a 3 dB step the right way */
 function volFix(a,T,said){ if(a.type!=='mix'||a.volume==null||!T) return a; const dir=volDir(said); if(dir&&Math.sign(+a.volume-T.vol*100)!==dir){ const b=Object.assign({},a); delete b.volume; b.db=dir*3; return b; } return a; }
 function ontoPart(a,T,said){ return volFix(Object.assign({},a,{track:T.id}),T,said); }
+/* "make it half time" and "make the hats faster" mean one thing (QA, 28 Nov AI-15). Only the AI's wrong bits are replaced: a dubstep style or
+   vibe for "half time", a tempo change the user didn't ask for (no number, bpm or tempo said), kick "halftime" (the feel), a new beat for
+   a feel or hats comment, and plain hats for faster/slower words. Everything else the AI sent stays (a tempo they named, an open hat, claps,
+   other parts), and the feel or hat step is added when the AI forgot it. */
+const GROOVE_KEEP=['open','claps','clap','snare','shaker','ghost','swing','energy','change','perc','percussion','congas','fill','ride','back'];
+function feelFix(list,said){ if(typeof feelSaid!=='function'||!list) return list; const tt=askText(said), feelW=feelSaid(tt), hatW=hatStepSaid(tt); if(!feelW&&!hatW) return list;
+  const hasBeat=PROJ.tracks.some(t=>t.role==='drums'&&t.recipe), newBeat=/\b(a|an|new|another|different|fresh|other)\s+(?:[a-z-]+\s+){0,3}(beat|drums|groove|drum beat|loop)\b/.test(tt)||!hasBeat;
+  const tempoSaid=/\bbpm\b|\btempo\b|\bspeed\b|\b\d{2,3}\b/.test(tt), dub=/\bdubstep\b/.test(tt), again=/\b(another|different|new one|one more|switch it up|change it up)\b/.test(tt);
+  const grooveOf=a=>{ const g={type:'groove',track:'drums'}; GROOVE_KEEP.forEach(k=>{ if(a[k]!=null) g[k]=a[k]; }); return g; };
+  let out=[]; for(let a of list){ a=Object.assign({},a);
+    if(feelW){
+      if(a.type==='tempo'&&!tempoSaid&&hasBeat) continue;
+      if(/^(style|vibe)$/.test(a.type)&&!a.ref&&!a.artist&&pickStyle(a.style||a.value)==='dubstep'&&!dub&&hasBeat) continue;
+      if(a.type==='vary'&&hasBeat&&!again&&(!a.track||roleWord(a.track)==='drums'||/drum|beat/i.test(String(a.track)))) continue;
+      if(a.type==='groove'&&a.kick==='halftime'){ delete a.kick; if(a.feel==null) a.feel=feelW; }
+      if(a.type==='add_drums'&&hasBeat&&!newBeat){ a=Object.assign(grooveOf(a),{feel:feelW}); }
+      else if(a.type==='add_drums'&&feelW==='half'&&a.feel==null) a.feel='half'; }
+    if(hatW){
+      if(a.type==='hats') a.pattern=hatW;
+      if(a.type==='groove'&&typeof a.hats==='string') a.hats=hatW;
+      if(a.type==='add_drums'&&hasBeat&&!newBeat&&!feelW){ const g=grooveOf(a); out.push({type:'hats',pattern:hatW}); if(Object.keys(g).length>2) out.push(g); continue; }
+      if(a.type==='vary'&&hasBeat&&!again&&(!a.track||roleWord(a.track)==='drums')) continue; }
+    out.push(a); }
+  /* one feel change per request (a second one would only say "already"); the feel or hat step the words asked for is always there */
+  out.forEach(a=>{ if(a.type==='groove'&&a.feel!=null||a.type==='hats'&&hatW) a.words=true; });
+  let seen=false; out=out.filter(a=>{ if(a.type!=='groove'||a.feel==null) return true; if(seen){ delete a.feel; return Object.keys(a).some(k=>!/^(type|track|seg|words)$/.test(k)); } seen=true; return true; });
+  if(feelW&&hasBeat&&!newBeat&&!seen) out.unshift({type:'groove',track:'drums',feel:feelW,words:true});
+  if(hatW&&hasBeat&&!out.some(a=>a.type==='hats'||a.type==='groove'&&typeof a.hats==='string')) out.unshift({type:'hats',pattern:hatW,words:true});
+  return out; }
 function onePart(list,depth){
   const said=String(LAST_TEXT.text||''); if(!said||!list.length) return list;
   /* praised or protected parts ("the drums are fine, just change the chords") are never touched; the rest of the words is the request */
@@ -402,18 +431,10 @@ function onePart(list,depth){
     const SL=songArranged()&&!list.some(a=>/^(parts|transition|section)$/.test(a.type))?sectionSayFix(tt):null;
     const L=SL?SL:!wide?null:PAN_SAID.test(tt)&&!list.some(a=>a.type==='track_fx'&&/pan/i.test(String(a.effect||'')))?panFix(tt):songArranged()&&secSaid()&&/\b(bring|start|let|add|put|take|drop|remove|kill|cut|pull)\b/.test(tt)&&!/\b(a|an|some|new|another|second)\s+(bass ?line|bass|chords?|melody|beat|drums)\b/.test(tt)?localBrain(said):null;
     if(L&&(L.reply||(L.actions||[]).length)&&(!(L.actions||[]).length||L.actions.every(a=>/^(track_fx|parts|mix)$/.test(a.type)))){ BATCH.local=L; return (L.actions||[]).map(normAction).filter(a=>a&&ACT[a.type]); } }catch(e){ console.warn('words first',e); } }
-  /* "make it half time" and "make the hats faster" mean one thing: the AI's dubstep switch, halved tempo or plain 8th hats are replaced by the
-     offline brain's drum change (half-time feel on the same style, tempo and kit; hats one step up or down) (QA, 28 Nov AI-15) */
-  const feelW=typeof feelSaid==='function'?feelSaid(askText(said)):null, hatW=typeof hatStepSaid==='function'?hatStepSaid(askText(said)):null;
-  if(!depth&&(feelW||hatW)&&list.every(a=>/^(groove|hats|add_drums|vary|style|vibe|tempo|transport|drum_pattern)$/.test(a.type))){ try{ const L=localBrain(said);
-    if(L&&(L.actions||[]).length&&L.actions.every(a=>/^(groove|hats)$/.test(a.type))){ BATCH.local=L; return L.actions.map(normAction).filter(a=>a&&ACT[a.type]); } }catch(e){ console.warn('feel words',e); } }
+  if(!depth) list=feelFix(list,said);
   for(let a of list){
-    /* "half time" never switches the song to dubstep unless dubstep is said */
-    if(feelW==='half'&&/^(style|vibe)$/.test(a.type)&&!a.ref&&!a.artist&&pickStyle(a.style||a.value)==='dubstep'&&PROJ.style&&PROJ.style!=='dubstep'){
-      if(PROJ.tracks.some(t=>t.role==='drums'&&t.recipe)&&!list.some(b=>(b.type==='groove'&&(b.feel!=null||b.kick==='halftime'))||b.type==='add_drums')&&!out.some(b=>b.type==='groove'&&b.feel)) out.push({type:'groove',track:'drums',feel:'half'});
-      dropped.push(a); continue; }
-    if(feelW&&a.type==='groove'&&a.kick==='halftime'&&a.feel==null){ a=Object.assign({},a,{feel:feelW}); delete a.kick; }
-    if(feelW==='half'&&a.type==='add_drums'&&a.feel==null) a=Object.assign({},a,{feel:'half'});
+    /* the drum change the words themselves ask for ("half time", "faster hats") is never dropped as "a part not named" */
+    if(a.words){ out.push(a); continue; }
     if(kept.size){ const r0=actRole(a);
       if(r0&&kept.has(r0)&&a.type!=='transport'){ dropped.push(a); continue; }
       if(/^(vibe|style|new_project|arrange)$/.test(a.type)&&!whole){ dropped.push(a); continue; }
@@ -602,10 +623,11 @@ const ACT={
     /* half time is a feel on these drums (snare on 3, sparser kick): same style, tempo and kit; double time undoes it (QA, 28 Nov AI-15) */
     if(a.feel!=null&&a.feel!==''){ const f=/half/i.test(String(a.feel))?'half':'normal', R=t.recipe, native=/^(halftime|trap|drill)$/.test(R.kick), on=R.feel==='half';
       const back={clap:'clap',snare:'snare',rim:'rim',dembow:'snare'}[R.back]||'snare', sn=((STYLES[t.style]||STYLES[PROJ.style]||{}).name||'').replace(/&/g,'and'), bpm=Math.round(CTRL.bpm);
-      const rest=Object.assign({},a); delete rest.feel; const more=Object.keys(rest).some(k=>!/^(type|track|seg)$/.test(k)&&rest[k]!=null);
+      const rest=Object.assign({},a); delete rest.feel; const more=Object.keys(rest).some(k=>!/^(type|track|seg|words)$/.test(k)&&rest[k]!=null);
       if(f==='half'&&(on||native)){ songNote(`The drums already play half time: ${back} on 3, ${bpm} BPM.`); if(!more){ BATCH.declined=true; return; } return ACT.groove(rest); }
       if(f==='normal'&&!on){ songNote(native?`These ${sn||''} drums are half time by style, ${back} on 3. Say faster hats or a new tempo for more drive.`.replace(/ {2,}/g,' '):`The drums are already in normal time, ${back} on 2 and 4.`); if(!more){ BATCH.declined=true; return; } return ACT.groove(rest); }
-      regenTrack(t,{seed:t.seed,recipe:{feel:f}}); const r1=f==='half'?`Half-time drums: ${back} on 3, still ${bpm} BPM${sn?' '+sn:''}`:`Normal-time drums again: ${back} on 2 and 4, still ${bpm} BPM`;
+      regenTrack(t,{seed:t.seed,recipe:{feel:f}}); const tA=(BATCH.ran||[]).find(x=>x.type==='tempo'&&+x.bpm>0), bt=tA?`${Math.round(+tA.bpm)} BPM`:`still ${bpm} BPM`;
+      const r1=f==='half'?`Half-time drums: ${back} on 3, ${bt}${sn?' '+sn:''}`:`Normal-time drums again: ${back} on 2 and 4, ${bt}`;
       if(!more) return r1; const r2=ACT.groove(rest); return r2?`${r1}; ${r2}`:r1; }
     const prev=+t.recipe.swing||0, over=grooveOver(a,prev,t.recipe); if(a.change!=null) over.energy=(t.recipe.energy||3)+Math.sign(+a.change);
     Object.keys(over).forEach(k=>over[k]===undefined&&delete over[k]);
