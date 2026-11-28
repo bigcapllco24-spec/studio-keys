@@ -630,6 +630,24 @@ try {
     const a = await band(), hp0 = m.fx.hp, r = await A14.say('the melody is muddy'), b = await band();
     return { ok: b < a - 0.3 && (m.fx.hp || 0) >= hp0 && !/down to/.test(r.reply), before: +a.toFixed(2), after: +b.toFixed(2), hp: m.fx.hp, lo: m.lo }; });
   ok('AI-14 fix 3: "the melody is muddy" on a melody down to C3 (Keys\'s 220 Hz cut) takes the melody\'s 110-220 Hz share down and never lowers the cut', a14g3.ok, JSON.stringify(a14g3));
+  // AI-15 (QA 28 Nov): "half time" is a drum feel (same style, BPM, kit; snare on 3), "dubstep" is still dubstep; hats faster/slower move one step
+  const a15 = await E(async () => { const W = ms => new Promise(r => setTimeout(r, ms)), R = {}, D = () => PROJ.tracks.find(t => t.role === 'drums'), B = () => JSON.stringify((PROJ.tracks.find(t => t.role === 'bass') || {}).events || []);
+    const back = () => [...new Set(D().events.filter(e => (e.n === 38 || e.n === 39) && e.v > 0.6).map(e => Math.round((e.b % 4) * 4)))].sort((a, b) => a - b).join('/'), hats = () => D().events.filter(e => e.n === 42 || e.n === 46).length;
+    const rolls = () => D().events.filter(e => e.n === 42 && Math.abs(e.b * 4 - Math.round(e.b * 4)) > 0.02).length, reply = () => { const b = [...document.querySelectorAll('#asChat .bub.as')]; return b.length ? b[b.length - 1].textContent : ''; };
+    const setup = async acts => { await newSong('Smoke AI-15'); ASSIST.engine = null; ASSIST.voice = false; ASSIST.focus = null; LAST_TEXT.text = ''; runActions(acts); await W(60); runActions([{ type: 'add_bass', seed: 1599 }]); await W(60); loopStop(); };
+    const say = async t => { await handleRequest(t); loopStop(); await W(40); return reply(); };
+    await setup([{ type: 'vibe', ref: 'Pendulum' }, { type: 'add_drums', ref: 'Pendulum', seed: 1501 }]); const k0 = D().inst, b0 = B(), u0 = UNDO.stack.length, bk0 = back();
+    let r = await say('make it half time'); R.half = { style: PROJ.style, bpm: Math.round(CTRL.bpm), kit: D().inst === k0, back0: bk0, back: back(), bass: B() === b0, steps: UNDO.stack.length - u0, said: /half-time/i.test(r) && /174/.test(r) };
+    await say('double time'); R.dbl = back();
+    await newSong('Smoke AI-15 dub'); LAST_TEXT.text = ''; ASSIST.focus = null; await say('make a dubstep beat'); R.dub = { style: PROJ.style, bpm: Math.round(CTRL.bpm), back: back() };
+    await setup([{ type: 'vibe', ref: 'Ben Böhmer' }, { type: 'add_drums', ref: 'Ben Böhmer', seed: 1505 }]); let h0 = hats(); r = await say('faster hi hats'); R.bohmer = { before: h0, after: hats(), said: /^Keys.*Faster hats/.test(r) || /Faster hats/.test(r) };
+    await setup([{ type: 'vibe', ref: 'Ben Böhmer' }, { type: 'add_drums', ref: 'Ben Böhmer', seed: 1505 }]); h0 = hats(); await say('slower hats'); R.slower = { before: h0, after: hats() };
+    await setup([{ type: 'vibe', ref: 'Metro Boomin' }, { type: 'add_drums', ref: 'Metro Boomin', seed: 1502 }]); h0 = hats(); r = await say('make the hats faster'); R.trap = { before: h0, after: hats(), rolls: rolls(), style: PROJ.style, said: /rolls/.test(r) };
+    return R; });
+  ok('AI-15: "make it half time" on Pendulum dnb keeps dnb, 174 BPM, the kit and the bass, puts the snare on 3 (one undo step) and "double time" brings 2 and 4 back; "make a dubstep beat" is still dubstep at 140',
+    a15.half.style === 'dnb' && a15.half.bpm === 174 && a15.half.kit && a15.half.bass && a15.half.back0 === '4/12' && a15.half.back === '8' && a15.half.steps === 1 && a15.half.said && a15.dbl === '4/12' && a15.dub.style === 'dubstep' && a15.dub.bpm === 140 && /^8/.test(a15.dub.back), JSON.stringify({ half: a15.half, dbl: a15.dbl, dub: a15.dub }));
+  ok('AI-15: "faster hi hats" on Ben Böhmer gives more hats, "slower hats" fewer; "make the hats faster" on Metro Boomin trap gives 16ths with rolls and stays trap',
+    a15.bohmer.after > a15.bohmer.before && a15.bohmer.said && a15.slower.after < a15.slower.before && a15.trap.after > a15.trap.before && a15.trap.rolls > 0 && a15.trap.style === 'trap' && a15.trap.said, JSON.stringify({ bohmer: a15.bohmer, slower: a15.slower, trap: a15.trap }));
 } catch (e) { ok('test run', false, e.message); }
 ok('no page errors', !errs.length, errs.slice(0, 3).join(' | '));
 await b.close();
