@@ -394,14 +394,15 @@ function feelFix(list,said){ if(typeof feelSaid!=='function'||!list) return list
   const grooveOf=a=>{ const g={type:'groove',track:'drums'}; GROOVE_KEEP.forEach(k=>{ if(a[k]!=null) g[k]=a[k]; }); return g; };
   /* the tempo: a number the user said is the tempo; "keep the tempo" never changes it; with half time, an AI tempo near half or double the
      current one is the AI halving the song and is dropped; "a bit slower / faster" is the usual 5 BPM step (AI-15 fix 2) */
-  const cur=Math.round(CTRL.bpm), um=tt.match(/\b(\d{2,3}(?:\.\d)?)\s*bpm\b/)||tt.match(/\b(?:tempo|bpm|speed)\s+(?:down |up )?(?:to |at |of |on )?(\d{2,3})\b/)||tt.match(/\b(?:at|to)\s+(\d{2,3})\b(?!\s*(?:%|percent|bars?|beats?|db|hz))/), userBpm=um&&+um[1]>=60&&+um[1]<=200?+um[1]:null;
+  const cur=Math.round(CTRL.bpm), um=tt.match(/\b(\d{2,3}(?:\.\d)?)\s*bpm\b/)||tt.match(/\b(?:tempo|bpm|speed)\s+(?:down |up )?(?:to |at |of |on )?(\d{2,3})\b/)||tt.match(/\b(?:at|to)\s+(\d{2,3})\b(?!\s*(?:%|percent|bars?|beats?|db|hz))/), userBpm=um&&+um[1]>=40&&+um[1]<=250?+um[1]:null;
   const keepT=/\b(keep|same|hold|leave|don'?t change|do not change|not change)( the| my| this)? (tempo|bpm|speed)\b|\b(tempo|bpm|speed) (the same|as it is|stays)\b/.test(tt);
-  const stepW=tt.replace(/\b(faster|slower|quicker|busier|calmer)\s+(the\s+|my\s+)?hats\b|\bhats\b( [a-z]+){0,3} (faster|slower|quicker)\b/g,' '), tStep=feelW&&!userBpm&&!keepT&&/\b(slower|slow (it )?down|faster|speed (it )?up|quicker)\b/.test(stepW)?cur+(/\b(slower|slow (it )?down)\b/.test(stepW)?-5:5)*(/\b(a lot|much|way)\b/.test(stepW)?2:1):null;
+  const stepW=tt.replace(/\b(faster|slower|quicker|busier|calmer)\s+(the\s+|my\s+)?hats\b|\bhats\b( [a-z]+){0,3} (faster|slower|quicker)\b/g,' '), tStep=(feelW||hatW)&&!userBpm&&!keepT&&/\b(slower|slow (it )?down|faster|speed (it )?up|quicker)\b/.test(stepW)?cur+(/\b(slower|slow (it )?down)\b/.test(stepW)?-5:5)*(/\b(a lot|much|way)\b/.test(stepW)?2:1):null;
   const halfish=b=>Math.abs(b-cur/2)<=cur*0.08||Math.abs(b-cur*2)<=cur*0.08;
   let tempoDone=false;
   let out=[]; for(let a of list){ a=Object.assign({},a);
     if((feelW||hatW)&&a.type==='tempo'&&hasBeat){ if(keepT||tempoDone) continue; const want=userBpm||tStep;
-      if(want){ a.bpm=want; tempoDone=true; } else if(!tempoSaid||feelW&&halfish(+a.bpm)) continue; else tempoDone=true; }
+      if(want){ a.bpm=want; tempoDone=true; } else if(!tempoSaid||feelW&&halfish(+a.bpm)||hatW&&!feelW) continue; else tempoDone=true;
+      a.words=true; } /* the tempo the words named stays, even with a one-part comment ("faster hats at 128", AI-15 fix 3) */
     if(feelW){
       if(/^(style|vibe)$/.test(a.type)&&!a.ref&&!a.artist&&pickStyle(a.style||a.value)==='dubstep'&&!dub&&hasBeat) continue;
       if(a.type==='vary'&&hasBeat&&!again&&(!a.track||roleWord(a.track)==='drums'||/drum|beat/i.test(String(a.track)))) continue;
@@ -418,7 +419,7 @@ function feelFix(list,said){ if(typeof feelSaid!=='function'||!list) return list
   out.forEach(a=>{ if(a.type==='groove'&&a.feel!=null||a.type==='hats'&&hatW) a.words=true; });
   let seen=false; out=out.filter(a=>{ if(a.type!=='groove'||a.feel==null) return true; if(seen){ delete a.feel; return Object.keys(a).some(k=>!/^(type|track|seg|words)$/.test(k)); } seen=true; return true; });
   if(feelW&&hasBeat&&!newBeat&&!seen) out.unshift({type:'groove',track:'drums',feel:feelW,words:true});
-  if(hasBeat&&!keepT&&!tempoDone&&(userBpm&&(feelW||hatW)||tStep)) out.push({type:'tempo',bpm:userBpm||tStep});
+  if(hasBeat&&!keepT&&!tempoDone&&(userBpm&&(feelW||hatW)||tStep)) out.push({type:'tempo',bpm:userBpm||tStep,words:true});
   if(hatW&&hasBeat&&!out.some(a=>a.type==='hats'||a.type==='groove'&&typeof a.hats==='string')) out.unshift({type:'hats',pattern:hatW,words:true});
   return out; }
 function onePart(list,depth){
@@ -477,7 +478,7 @@ function onePart(list,depth){
     dropped.push(a); }
   /* a key, tempo or loop length the words don't ask for never comes along with a one-part comment ("make the chords happier" is not a key change;
      "make the bass a bit faster" is the bass, not the tempo) */
-  if(G.size||kept.size) for(let i=out.length-1;i>=0;i--){ const ty=out[i].type; if(ty==='key'&&!/\bkey\b|\b[a-g](?:#|b| sharp| flat)? ?(major|minor)\b/.test(lc)||ty==='tempo'&&!(/\b(bpm|tempo|speed)\b/.test(lc)||/\b(faster|slower)\b/.test(lc)&&!named.size)||ty==='bars'&&!/\bbars?\b|\bloop\b/.test(lc)) dropped.push(...out.splice(i,1)); }
+  if(G.size||kept.size) for(let i=out.length-1;i>=0;i--){ const ty=out[i].type; if(ty==='key'&&!/\bkey\b|\b[a-g](?:#|b| sharp| flat)? ?(major|minor)\b/.test(lc)||ty==='tempo'&&!out[i].words&&!(/\b(bpm|tempo|speed)\b/.test(lc)||/\b(faster|slower)\b/.test(lc)&&!named.size)||ty==='bars'&&!/\bbars?\b|\bloop\b/.test(lc)) dropped.push(...out.splice(i,1)); }
   /* "add a bassline and give me another one": the AI's vary of the drums becomes another bassline */
   const addedOk=new Set(out.map(a=>(/^add_(drums|bass|chords|melody)$/.exec(a.type)||[])[1]).filter(Boolean)), tgt=addedOk.size===1?[...addedOk][0]:G.size===1?[...G][0]:null;
   if(dropped.length&&tgt&&tgt!=='voice'&&!kept.has(tgt)&&!out.some(a=>PART_ACTS.has(a.type)&&actRole(a)===tgt)){ const T=partTrack(tgt), sh=reshapeSaid(lc);
