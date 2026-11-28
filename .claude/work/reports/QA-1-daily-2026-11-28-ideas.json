@@ -1,0 +1,6 @@
+[
+  {
+    "text": "Imported loops follow the song's tempo (warp). When you drop in an audio loop (drums, a sample or a guitar riff), Studio Keys detects its BPM from its length or from the file name (\"loop 120bpm.wav\") and time-stretches it to the song tempo. When you change the BPM later, the loop follows. Keys can say \"Matched your 120 BPM loop to 134\".",
+    "why": "Today a 120 BPM loop imported into a 134 BPM song plays at its own speed and drifts out of time with the drums (8.0 s against a 7.16 s loop, and the toast only says \"only the first 4 bars play\"). Changing the BPM afterwards leaves the audio as it was. Dropping in a loop and having it lock to the grid is one of the first things a producer does in Ableton or FL, and it would make the import button and voice notes far more useful. Not on the board (AI-3 matches the song to a reference track, which is the other way round)."
+  }
+]

@@ -1,0 +1,16 @@
+[
+  {
+    "area": "assistant",
+    "severity": "medium",
+    "text": "\"Make it half time\" switches the song to Dubstep and changes the tempo to 140. On a drum and bass beat (Pendulum, 174 BPM) the tempo drops to 140 and Keys replies \"Dubstep style\". On a Metro Boomin trap beat, \"switch the drums to half time\" also swaps the Trap Kit for the Stark Kit, replaces the drums with dubstep drums and moves 142 to 140. Half time is a common way to describe the feel in dnb and trap. Keys should keep the genre, tempo and kit and change only the drum feel, but here it switches genre without being asked (owner rule: Keys never switches style unless the user names one). Likely cause: STYLE_WORDS in src/maker.js:8 maps /half ?time/ to dubstep, and resolveVibe's guard (actions.js:69) then accepts that style change. The live AI's style choice would pass the same guard.",
+    "steps": "1. Type \"make a drum and bass beat like Pendulum\" (174 BPM, Stark Kit). 2. Type \"make it half time\". You get: \"Done: Dubstep style\", BPM 140, the same dnb pattern now playing at 140. 3. Type \"another one\": the label still says Dubstep and the tempo stays 140. 4. New song: type \"make a beat like Metro Boomin\", then \"switch the drums to half time\". The Trap Kit becomes the Stark Kit, you get dubstep half-time drums and BPM 142 becomes 140.",
+    "files": "src/maker.js (STYLE_WORDS line 8), src/actions.js resolveVibe (assistant-dev)"
+  },
+  {
+    "area": "assistant",
+    "severity": "medium",
+    "text": "\"Make the hats faster\" (or \"faster hi hats\") always sets plain 8th hats, so in most styles the hats get slower. Ben Böhmer: 48 shuffled 16th hats become 28 8ths over 4 bars. Metro Boomin trap: 42 hats with rolls become 32 straight 8ths and the rolls are gone. House: 32 off-beat hats become 28 8ths on the beat. Drum and bass (8th hats): \"It's already like that, so nothing changed\". In every case Keys says \"Done: Hi-hats: … 8th hats\". A producer asking for faster hats wants 16ths, or rolls in trap. Cause: src/maker.js:145 hatsKind falls back to '8th' for any hats request that names no pattern, and \"faster\" isn't read. (The SE-3 test report recorded this as \"as on main\", but it was never filed.)",
+    "steps": "1. Type \"make a beat like Ben Bohmer\" and open the drums: the hats are shuffled 16ths. 2. Type \"faster hi hats\". The hats are now 8ths (about half as many) and the reply says \"8th hats\". 3. New song: \"make a beat like Metro Boomin\", then \"make the hats faster\": the trap rolls are gone and you get straight 8ths. 4. New song: \"make a drum and bass beat like Pendulum\", then \"make the hats faster\": \"It's already like that, so nothing changed\".",
+    "files": "src/maker.js:145 (assistant-dev); the live Worker prompt's hats guidance may need the same rule"
+  }
+]
