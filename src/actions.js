@@ -392,9 +392,17 @@ function feelFix(list,said){ if(typeof feelSaid!=='function'||!list) return list
   const hasBeat=PROJ.tracks.some(t=>t.role==='drums'&&t.recipe), newBeat=/\b(a|an|new|another|different|fresh|other)\s+(?:[a-z-]+\s+){0,3}(beat|drums|groove|drum beat|loop)\b/.test(tt)||!hasBeat;
   const tempoSaid=/\bbpm\b|\btempo\b|\bspeed\b|\b\d{2,3}\b/.test(tt), dub=/\bdubstep\b/.test(tt), again=/\b(another|different|new one|one more|switch it up|change it up)\b/.test(tt);
   const grooveOf=a=>{ const g={type:'groove',track:'drums'}; GROOVE_KEEP.forEach(k=>{ if(a[k]!=null) g[k]=a[k]; }); return g; };
+  /* the tempo: a number the user said is the tempo; "keep the tempo" never changes it; with half time, an AI tempo near half or double the
+     current one is the AI halving the song and is dropped; "a bit slower / faster" is the usual 5 BPM step (AI-15 fix 2) */
+  const cur=Math.round(CTRL.bpm), um=tt.match(/\b(\d{2,3}(?:\.\d)?)\s*bpm\b/)||tt.match(/\b(?:tempo|bpm|speed)\s+(?:down |up )?(?:to |at |of |on )?(\d{2,3})\b/)||tt.match(/\b(?:at|to)\s+(\d{2,3})\b(?!\s*(?:%|percent|bars?|beats?|db|hz))/), userBpm=um&&+um[1]>=60&&+um[1]<=200?+um[1]:null;
+  const keepT=/\b(keep|same|hold|leave|don'?t change|do not change|not change)( the| my| this)? (tempo|bpm|speed)\b|\b(tempo|bpm|speed) (the same|as it is|stays)\b/.test(tt);
+  const stepW=tt.replace(/\b(faster|slower|quicker|busier|calmer)\s+(the\s+|my\s+)?hats\b|\bhats\b( [a-z]+){0,3} (faster|slower|quicker)\b/g,' '), tStep=feelW&&!userBpm&&!keepT&&/\b(slower|slow (it )?down|faster|speed (it )?up|quicker)\b/.test(stepW)?cur+(/\b(slower|slow (it )?down)\b/.test(stepW)?-5:5)*(/\b(a lot|much|way)\b/.test(stepW)?2:1):null;
+  const halfish=b=>Math.abs(b-cur/2)<=cur*0.08||Math.abs(b-cur*2)<=cur*0.08;
+  let tempoDone=false;
   let out=[]; for(let a of list){ a=Object.assign({},a);
+    if((feelW||hatW)&&a.type==='tempo'&&hasBeat){ if(keepT||tempoDone) continue; const want=userBpm||tStep;
+      if(want){ a.bpm=want; tempoDone=true; } else if(!tempoSaid||feelW&&halfish(+a.bpm)) continue; else tempoDone=true; }
     if(feelW){
-      if(a.type==='tempo'&&!tempoSaid&&hasBeat) continue;
       if(/^(style|vibe)$/.test(a.type)&&!a.ref&&!a.artist&&pickStyle(a.style||a.value)==='dubstep'&&!dub&&hasBeat) continue;
       if(a.type==='vary'&&hasBeat&&!again&&(!a.track||roleWord(a.track)==='drums'||/drum|beat/i.test(String(a.track)))) continue;
       if(a.type==='groove'&&a.kick==='halftime'){ delete a.kick; if(a.feel==null) a.feel=feelW; }
@@ -410,6 +418,7 @@ function feelFix(list,said){ if(typeof feelSaid!=='function'||!list) return list
   out.forEach(a=>{ if(a.type==='groove'&&a.feel!=null||a.type==='hats'&&hatW) a.words=true; });
   let seen=false; out=out.filter(a=>{ if(a.type!=='groove'||a.feel==null) return true; if(seen){ delete a.feel; return Object.keys(a).some(k=>!/^(type|track|seg|words)$/.test(k)); } seen=true; return true; });
   if(feelW&&hasBeat&&!newBeat&&!seen) out.unshift({type:'groove',track:'drums',feel:feelW,words:true});
+  if(hasBeat&&!keepT&&!tempoDone&&(userBpm&&(feelW||hatW)||tStep)) out.push({type:'tempo',bpm:userBpm||tStep});
   if(hatW&&hasBeat&&!out.some(a=>a.type==='hats'||a.type==='groove'&&typeof a.hats==='string')) out.unshift({type:'hats',pattern:hatW,words:true});
   return out; }
 function onePart(list,depth){

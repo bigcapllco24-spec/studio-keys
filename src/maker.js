@@ -176,9 +176,11 @@ function feelSaid(t){ t=' '+String(t||'').toLowerCase().replace(/-/g,' ')+' '; i
 /* "make the hats faster", "busier hats", "double the hats": one step up; "slower / fewer / half the hats", "calmer hats": one step down.
    A pattern named ("16th hats", "hat rolls", "off-beat hats") wins (hatsKind). Volume words ("softer hats") are a level, not this. */
 /* the request before this one was about the hats ("double them" right after "make the hats faster") */
-const lastHats=()=>{ const c=typeof ASSIST!=='undefined'&&ASSIST.changes&&ASSIST.changes[ASSIST.changes.length-1]; return !!c&&/\b(hi[ -]?)?hats?\b|\bhihats?\b/i.test(c.said||''); };
-const HAT_PATTERN=/\b(16th|16ths|sixteenths?|8th|8ths|eighths?|quarters?|off ?-?beats?|rolls?|trap|drill|open|shakers?)\b/;
-function hatStepSaid(t){ t=' '+String(t||'').toLowerCase()+' '; if(!/\bhats\b/.test(t)||HAT_PATTERN.test(t)) return null;
+const lastHats=()=>{ const c=typeof ASSIST!=='undefined'&&ASSIST.changes&&ASSIST.changes[ASSIST.changes.length-1]; return !!c&&c.song===PROJ.id&&/\b(hi[ -]?)?hats?\b|\bhihats?\b/i.test(c.said||''); };
+const HAT_PATTERN=/\b(16th|16ths|sixteenths?|8th|8ths|eighths?|quarters?|off ?-?beats?|rolls?|trap|drill)\b/;
+/* "an open hat on the off beat", "a shaker" ride along with a hats step; they are not a hats pattern (AI-15 fix 2) */
+const OPEN_HAT=/\bopen hats?\b(?:\s+(?:on|in|at)\s+(?:the\s+)?(?:off ?-?beats?|offbeats?|up ?beats?|upbeats?))?/g;
+function hatStepSaid(t){ t=' '+String(t||'').toLowerCase().replace(OPEN_HAT,' ')+' '; if(!/\bhats\b/.test(t)||HAT_PATTERN.test(t)) return null;
   if(/\b(slower|slow down|fewer|less|calmer|simpler|sparser|lighter|half|halve|thinner|less busy)\b( the| my)? hats\b|\bhats\b( [a-z]+){0,3} (slower|calmer|simpler|sparser|less busy|fewer|half as (busy|fast)|kam karo|dheere( karo)?|slow karo)\b|\bslow (the |my )?hats down\b|\btoo many hats\b|\bhats (are |is )?too (busy|fast)\b/.test(t)) return 'slower';
   if(/\bdouble (up )?(the |my )?hats\b|\bhats\b( [a-z]+){0,3} double( up| them)?\b|\bdouble up\b|\b(faster|quicker|busier|more|double|doubled|extra|tighter|speed up)\b( the| my)? hats\b|\bhats\b( [a-z]+){0,3} (faster|quicker|busier|double time|tez( karo)?|fast karo|zyada karo|badhao)\b|\bspeed (the |my )?hats up\b|\bhats (are |is )?too (slow|sparse|empty)\b/.test(t)) return 'faster';
   return null; }
@@ -213,7 +215,9 @@ function brainCore(raw,sws){
   const clauses=t.split(/\s*(?:,|;|\band then\b|\bthen\b|\band\b|\balso\b|\bplus\b|\bwith\b)\s*/).map(x=>x.trim()).filter(Boolean);
   const own=c=>feelSaid(' '+c+' ')||hatStepSaid(' '+c+' ')||hatStepSaid(' '+c.replace(/\b(them|those)\b/,'hats')+' ')&&lastHats();
   const tempoIn=c=>{ const m=c.match(/(\d{2,3}(?:\.\d)?)\s*bpm/)||c.match(/\btempo (?:down |up )?(?:to |of |at )?(\d{2,3})\b/)||tempoAt(' '+c+' ',PROJ.style); return m&&+m[1]>=60&&+m[1]<=200?[{type:'tempo',bpm:+m[1]}]:[]; };
-  const withRest=acts=>{ for(const c of clauses){ if(own(c)){ acts.push(...tempoIn(c)); continue; } if(!/[a-z]{3}/.test(c)||/^(please|now|ok|okay|too|as well|it|that|this|them)$/.test(c)) continue;
+  const ride=/\bopen hats?\b/.test(t)||/\bshakers?\b/.test(t), extraC=c=>/\b(open hats?|shakers?)\b/.test(c)&&!/\b(bass ?line|bass|chords?|pads?|melody|kick|snares?|claps?|percussion)\b/.test(c);
+  const withRest=acts=>{ if(ride) acts.push(Object.assign({type:'groove',track:'drums'},/\bopen hats?\b/.test(t)?{open:true}:{},/\bshakers?\b/.test(t)?{shaker:true}:{}));
+    for(const c of clauses){ if(own(c)){ acts.push(...tempoIn(c)); continue; } if(extraC(c)) continue; if(!/[a-z]{3}/.test(c)||/^(please|now|ok|okay|too|as well|it|that|this|them)$/.test(c)) continue;
       try{ const r=brainCore(c,sws), ra=(r.actions||[]).slice(); if(!ra.some(a=>a.type==='tempo')) ra.push(...tempoIn(c)); ra.forEach(a=>{ if(!acts.some(b=>JSON.stringify(b)===JSON.stringify(a))) acts.push(a); }); }catch(e){} } return {actions:acts}; };
   if(feel&&hasBeat&&!newBeat&&!style&&!artist) return withRest([{type:'groove',track:'drums',feel}]);
   if(feel==='half'&&!style&&!artist&&!hasBeat&&!PROJ.style&&!PROJ.ref) style='dubstep';

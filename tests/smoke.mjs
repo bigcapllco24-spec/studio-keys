@@ -654,13 +654,15 @@ try {
     const setup = async () => { await newSong('Smoke AI-15b'); ASSIST.engine = null; ASSIST.voice = false; ASSIST.focus = null; LAST_TEXT.text = ''; runActions([{ type: 'vibe', ref: 'Pendulum' }, { type: 'add_drums', ref: 'Pendulum', seed: 1501 }]); await W(60); runActions([{ type: 'add_bass', seed: 1599 }]); await W(60); loopStop(); };
     const ai = (text, acts) => { ASSIST.engine = 'llama'; LAST_TEXT.text = text; let r; try { r = runActions(acts).join(' / '); } finally { ASSIST.engine = null; } return r; };
     await setup(); let r = ai('make it half time at 160 bpm', [{ type: 'groove', feel: 'half' }, { type: 'tempo', bpm: 160 }]); R.tempo = { bpm: Math.round(CTRL.bpm), back: back(), said: /160 BPM/.test(r) && !/still 174/.test(r) };
+    await setup(); r = ai('make it half time at 170 bpm', [{ type: 'groove', feel: 'half' }, { type: 'tempo', bpm: 87 }]); R.t170 = { bpm: Math.round(CTRL.bpm), said: /170 BPM/.test(r) };
+    await setup(); r = ai('half time please, keep the tempo', [{ type: 'groove', feel: 'half' }, { type: 'tempo', bpm: 87 }]); R.keep = Math.round(CTRL.bpm);
     await setup(); r = ai('faster hats and add a clap', [{ type: 'hats', pattern: '16th' }, { type: 'groove', claps: true }]); R.clap = { hats: D().recipe.hats, back: D().recipe.back };
     await setup(); r = ai('make it half time', [{ type: 'tempo', bpm: 87 }, { type: 'style', style: 'dubstep' }]); R.bad = { bpm: Math.round(CTRL.bpm), style: PROJ.style, back: back() };
     await setup(); LAST_TEXT.text = ''; await handleRequest('can you do the drums half-time and add an open hat'); loopStop(); await W(40); R.off1 = { feel: D().recipe.feel, open: !!D().recipe.open, back: back() };
     await setup(); const b0 = Bs(); await handleRequest('half time drums and a new bassline'); loopStop(); await W(40); R.off2 = { feel: D().recipe.feel, bass: Bs() !== b0 };
     return R; });
-  ok('AI-15 fix 1: mocked AI "make it half time at 160 bpm" plays 160 with the snare on 3 (reply says 160); "faster hats and add a clap" keeps the clap; a halved tempo and dubstep switch the user never asked for are dropped; offline "do the drums half-time and add an open hat" and "half time drums and a new bassline" keep both halves',
-    a15b.tempo.bpm === 160 && a15b.tempo.back === '8' && a15b.tempo.said && a15b.clap.hats === '16th' && a15b.clap.back === 'clap' && a15b.bad.bpm === 174 && a15b.bad.style === 'dnb' && a15b.bad.back === '8' && a15b.off1.feel === 'half' && a15b.off1.open && a15b.off2.feel === 'half' && a15b.off2.bass, JSON.stringify(a15b));
+  ok('AI-15 fix 1: mocked AI "make it half time at 160 bpm" plays 160 with the snare on 3 (reply says 160); "at 170 bpm" with the AI\'s halved 87 plays 170; "keep the tempo" stays 174; "faster hats and add a clap" keeps the clap; a halved tempo and dubstep switch the user never asked for are dropped; offline "do the drums half-time and add an open hat" and "half time drums and a new bassline" keep both halves',
+    a15b.tempo.bpm === 160 && a15b.tempo.back === '8' && a15b.tempo.said && a15b.t170.bpm === 170 && a15b.t170.said && a15b.keep === 174 && a15b.clap.hats === '16th' && a15b.clap.back === 'clap' && a15b.bad.bpm === 174 && a15b.bad.style === 'dnb' && a15b.bad.back === '8' && a15b.off1.feel === 'half' && a15b.off1.open && a15b.off2.feel === 'half' && a15b.off2.bass, JSON.stringify(a15b));
 } catch (e) { ok('test run', false, e.message); }
 ok('no page errors', !errs.length, errs.slice(0, 3).join(' | '));
 await b.close();

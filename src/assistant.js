@@ -59,7 +59,7 @@ function nextStep(){ const has=r=>PROJ.tracks.some(t=>t.role===r);
 function noteChange(said,acts,done,touched){ said=String(said||'').trim(); if(!said) return;
   const named=typeof partsSaid==='function'?[...partsSaid(said)]:[], parts=named.length?named:(touched||[]).filter(r=>r&&r!=='free');
   const what=(done&&done.length?done.join('; '):((BATCH.notes||[]).map(n=>n.text).join(' ')||'nothing changed')).replace(/\s+/g,' ');
-  ASSIST.changes.push({said,parts,line:`“${said.slice(0,70)}” → ${what.slice(0,110)}`}); if(ASSIST.changes.length>20) ASSIST.changes.shift();
+  ASSIST.changes.push({said,parts,song:PROJ.id,line:`“${said.slice(0,70)}” → ${what.slice(0,110)}`}); if(ASSIST.changes.length>20) ASSIST.changes.shift();
   const song=acts.some(a=>/^(arrange|section|parts|transition|vibe|style|new_project)$/.test(a.type)||a.type==='mix'&&/^(all|master)$/i.test(String(a.track||'')));
   /* a request that changed nothing and named no part ("make it shorter" that couldn't be done) keeps the focus (QA, 22 Nov fix 2) */
   if(!song&&!parts.length&&!(done&&done.length)) return;
