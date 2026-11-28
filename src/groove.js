@@ -205,7 +205,7 @@ function makeGroove(rec,L,seed){
   const roleOf=n=>n===36?'kick':(n===38||n===39||n===37&&rec.back==='rim')?'snare':(n===42||n===44||n===46||n===51)?'hat':'perc';
   const feelMs=(n,j)=>{ if(!T) return 0; const k=roleOf(n); return (T.push[k]||0)+(j||k==='kick'||k==='snare'?gs()*(T.spread[k]||0)*(T.keep[k]||0):0); };
   const at=(bar,s,n,v,d=0.2,j=true)=>ev.push({b:Math.max(0,Math.round((bar*4+s/4+sw(s)+msB(feelMs(n,j)))*1000)/1000),d,n,v:vel(v)});
-  const kickPat=pick(KICKS[rec.kick]||KICKS.four), hc=sh.hatc;
+  const half=rec.feel==='half', kickPat=pick(KICKS[half?'halftime':rec.kick]||KICKS.four), hc=sh.hatc; /* half-time feel on any style: sparser kick, backbeat on 3 (AI-15) */
   const percNotes=(rec.percSet||PERC_SETS[rec.style]||[37,45,47]).slice().sort(()=>r()-0.5).slice(0,clamp(+rec.perc||0,0,3));
   const percPat={}; percNotes.forEach(n=>percPat[n]=pick(PERC_MOTIFS[n]));
   const percB={}; percNotes.forEach(n=>percB[n]=pick(PERC_MOTIFS[n]));      /* B-section variant */
@@ -218,13 +218,13 @@ function makeGroove(rec,L,seed){
     /* kick */
     const kp=pat(kickPat,bar);
     for(let s=0;s<16;s++){ if(kp[s]==='.'||!kp[s]) continue; if(isFill&&fillKind==='drop'&&s>=8) continue; at(bar,s,36,s%4===0?0.95:0.8,0.25,false); }
-    if(rec.kick==='four'&&E>=3&&isB&&r()<0.35) at(bar,15,36,0.45,0.15,false);
+    if(rec.kick==='four'&&!half&&E>=3&&isB&&r()<0.35) at(bar,15,36,0.45,0.15,false);
     /* backbeat */
-    const backSteps=rec.back==='dembow'?[3,6,11,14]:(rec.kick==='halftime'||rec.kick==='trap'||rec.kick==='drill'?(rec.kick==='drill'?[8,14]:[8]):[4,12]);
+    const backSteps=half?[8]:rec.back==='dembow'?[3,6,11,14]:(rec.kick==='halftime'||rec.kick==='trap'||rec.kick==='drill'?(rec.kick==='drill'?[8,14]:[8]):[4,12]);
     const backNote=rec.back==='snare'?38:rec.back==='rim'?37:39;
     if(rec.back!=='none') backSteps.forEach(s=>{ if(lastBeatFill&&s>=12&&fillKind!=='clapflam') return; at(bar,s,rec.back==='dembow'?38:backNote,0.9,0.25,false);
       if(rec.back==='rim'&&E>=3) at(bar,s,39,0.5,0.2,false); if(rec.back==='clap'&&E>=4&&(rec.kick==='four')) at(bar,s,38,0.4,0.2,false); });
-    if(rec.kick==='drill'&&bar%2===1) at(bar,6,38,0.7);
+    if(rec.kick==='drill'&&!half&&bar%2===1) at(bar,6,38,0.7);
     ghostSteps.forEach(s=>{ if(!backSteps.includes(s)) at(bar,s,38,0.22+r()*0.1,0.1); });
     /* hats */
     const closed=[];
@@ -241,6 +241,9 @@ function makeGroove(rec,L,seed){
       case 'none': break;
       default: for(let s=0;s<16;s+=2) closed.push([s,0.7]);
     }
+    /* hat rolls on any hats ("faster hats" past 16ths, "add hat rolls"): a 3/4/6-hit roll every other bar, where the trap rolls go (AI-15) */
+    if(rec.rolls&&!/^(trap|drill|none)$/.test(rec.hats)&&(bar%2===1||E>=4)){ const at1=trapRollAt[bar%2], div=pick([3,4,6]); for(let i=closed.length-1;i>=0;i--) if(closed[i][0]>=at1&&closed[i][0]<at1+2) closed.splice(i,1);
+      for(let k=0;k<div;k++) ev.push({b:bar*4+at1/4+k*(0.5/div),d:0.08,n:42,v:0.45+k*0.08}); }
     const openSteps=rec.open?(rec.hats==='8th'?[14]:[2,6,10,14]):[];
     closed.forEach(([s,v])=>{ if(openSteps.includes(s)) return; at(bar,s,42,v,0.12); });
     openSteps.forEach(s=>{ if(rec.hats==='8th'&&!(isFill||bar%2===1)) return; at(bar,s,46,(rec.hats==='8th'?0.6:0.7)*sh.hato[s],0.3); });
@@ -260,9 +263,9 @@ function makeGroove(rec,L,seed){
   }
   ev.sort((a,b)=>a.b-b.b);
   const words=[];
-  words.push({four:'four-to-the-floor kick',broken:'broken garage kick',boombap:'boom-bap kick',trap:'trap kick',drill:'drill kick',pop:'pop kick',halftime:'half-time kick',dnb:'two-step drum & bass kick',bhangra:'bhangra kick'}[rec.kick]||'kick');
-  if(rec.back!=='none') words.push({clap:'clap',snare:'snare',rim:'rim',dembow:'dembow snare'}[rec.back]+(rec.kick==='halftime'||rec.kick==='trap'?' on 3':' on 2 and 4'));
-  words.push({offbeat:'off-beat hats',offbeat16:'off-beat hats with 16th ghosts','8th':'8th hats','16th':'16th hats',shuffle16:'shuffled 16th hats',trap:'trap hats with rolls',drill:'drill hats',none:'no hats'}[rec.hats]||'hats');
+  words.push(half?'half-time kick':{four:'four-to-the-floor kick',broken:'broken garage kick',boombap:'boom-bap kick',trap:'trap kick',drill:'drill kick',pop:'pop kick',halftime:'half-time kick',dnb:'two-step drum & bass kick',bhangra:'bhangra kick'}[rec.kick]||'kick');
+  if(rec.back!=='none') words.push({clap:'clap',snare:'snare',rim:'rim',dembow:'dembow snare'}[rec.back]+(half||rec.back!=='dembow'&&/^(halftime|trap|drill)$/.test(rec.kick)?' on 3':rec.back==='dembow'?'':' on 2 and 4'));
+  words.push({offbeat:'off-beat hats',offbeat16:'off-beat hats with 16th ghosts','8th':'8th hats','16th':'16th hats',shuffle16:'shuffled 16th hats',trap:'trap hats with rolls',drill:'drill hats',none:'no hats',quarter:'quarter-note hats'}[rec.hats]||'hats')+(rec.rolls&&!/^(trap|drill|none)$/.test(rec.hats)?' with rolls':''));
   if(rec.open) words.push('open hats'); if(rec.shaker) words.push('shaker'); if(rec.ride) words.push('ride');
   if(percNotes.length) words.push(percNotes.map(n=>({37:'rims',45:'congas',47:'toms',56:'cowbell',50:'high toms'}[n])).join(' and '));
   if(rec.swing>=0.06) words.push(`${swingName(rec.swing)} (about ${swingPct(rec.swing)}%)`); if(fillEvery){ const fw=fillKind==='snareroll'?'snare roll':fillKind==='tom'?'tom fill':fillKind==='drop'?'kick drop':fillKind==='openhat'?'open-hat lift':fillKind==='clapflam'?'clap build':'hat roll'; words.push(`${/^[aeiou]/.test(fw)?'an':'a'} ${fw} every ${fillEvery} bars`); }

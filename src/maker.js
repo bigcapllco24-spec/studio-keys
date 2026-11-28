@@ -5,7 +5,7 @@
 const STYLE_WORDS=[['afro',/\b(afro|afrobeats?|afrohouse|afrotech|afrobeat)\b/],['melodictechno',/\b(melodic techno|melodictechno|afterlife)\b/],['melodichouse',/\b(melodic house|melodichouse|emotional house)\b/],['progressive',/\b(progressive( house)?|progressivehouse|big ?room)\b/],['organichouse',/\b(organic house|organichouse|organic)\b/],
   ['deephouse',/\b(deep house|deephouse|lofi ?house|chill ?house)\b/],['techhouse',/\b(tech house|techhouse|deep ?tech|minimal ?(house|tech))\b/],['lofi',/\b(lofi|lofihiphop)\b/],
   ['liquid',/\b(liquid)\b/],['dnb',/\b(dnb|jungle|drumandbass|drumnbass)\b/],['ukg',/\b(garage|ukgarage|ukg|2 ?step|two ?step)\b/],['drill',/\bdrill\b/],['boombap',/\bboom ?bap\b/],['hiphop',/\b(hiphop|rap)\b/],['trap',/\btrap\b/],
-  ['amapiano',/\bamapiano\b/],['nudisco',/\b(nu ?disco|disco|funk)\b/],['synthwave',/\b(synthwave|retrowave|80s)\b/],['downtempo',/\b(downtempo|chill ?out|chill)\b/],['dubstep',/\b(dubstep|half ?time)\b/],
+  ['amapiano',/\bamapiano\b/],['nudisco',/\b(nu ?disco|disco|funk)\b/],['synthwave',/\b(synthwave|retrowave|80s)\b/],['downtempo',/\b(downtempo|chill ?out|chill)\b/],['dubstep',/\bdubstep\b/],
   ['house',/\bhouse\b/],['techno',/\b(techno|minimaltechno)\b/],['reggaeton',/\b(reggaeton|dembow|latin)\b/],['punjabi',/\b(punjabi)\b/],['bhangra',/\b(bhangra|dhol)\b/],['bollywood',/\b(bollywood|filmi|hindi)\b/],['rock',/\brock\b/],['pop',/\bpop\b/]];
 /* an artist named anywhere in the text: "like Ben Böhmer", "Bodzin style" */
 function artistIn(t){ const n=normName(t); let best=null; for(const A of ARTISTS) for(const nm of A.names){ const k=normName(nm); if(k.length<4) continue; if((' '+n+' ').includes(' '+k+' ')&&(!best||k.length>best.k.length)) best={A,k}; } return best&&best.A; }
@@ -167,6 +167,19 @@ function brainOne(raw){
   return R; }
 /* "make the bass faster", "faster chords", "speed up the melody": about a part's rhythm, not the song tempo */
 const FASTER_PART=/\b(bass ?line|bass|chords?|pads?|melody|lead|keys|piano|synths?|arps?|riff|hook|kick|snares?|claps?|perc|percussion|shakers?)\b( [a-z]+){0,2} (faster|slower|quicker)\b|\b(faster|slower|quicker) ([a-z]+ )?(bass ?line|bass|chords?|pads?|melody|lead|keys|piano|synths?|arps?|riff|hook|kick|snares?|claps?|perc|percussion|shakers?)\b|\b(speed|slow) (up|down) (the |my )?(bass ?line|bass|chords?|pads?|melody|lead|keys|piano|synths?|arps?|riff|hook)\b|\b(speed|slow) (the |my )?(bass ?line|bass|chords?|pads?|melody|lead|keys|piano|synths?|arps?|riff|hook) (up|down)\b/;
+/* "make it half time", "switch the drums to half time": a drum FEEL (snare on 3, sparser kick), never the dubstep style; "double time" or
+   "back to normal time" undoes it. "Dubstep" (or "half time dubstep") is the style (QA, 28 Nov AI-15). t is askText. */
+function feelSaid(t){ t=' '+String(t||'').toLowerCase().replace(/-/g,' ')+' '; if(/\bdubstep\b/.test(t)) return null;
+  if(/\bdouble ?time\b|\b(normal|regular|full|straight) (time|feel)\b|\bback to (the )?(normal|regular|old|full)( time| feel| beat| drums| groove)\b|\b(no|not|without|undo|remove|lose|drop|kill|stop|cancel|get rid of|take off|take away|out of)( the| that)? half ?time\b|\bhalf ?time (hatao|hata do|band karo|nikalo|off)\b/.test(t)) return 'normal';
+  if(/\bhalf ?time\b/.test(t)) return 'half';
+  return null; }
+/* "make the hats faster", "busier hats", "double the hats": one step up; "slower / fewer / half the hats", "calmer hats": one step down.
+   A pattern named ("16th hats", "hat rolls", "off-beat hats") wins (hatsKind). Volume words ("softer hats") are a level, not this. */
+const HAT_PATTERN=/\b(16th|16ths|sixteenths?|8th|8ths|eighths?|quarters?|off ?-?beats?|rolls?|trap|drill|open|shakers?)\b/;
+function hatStepSaid(t){ t=' '+String(t||'').toLowerCase()+' '; if(!/\bhats\b/.test(t)||HAT_PATTERN.test(t)) return null;
+  if(/\b(slower|slow down|fewer|less|calmer|simpler|sparser|lighter|half|halve|thinner|less busy)\b( the| my)? hats\b|\bhats\b( [a-z]+){0,3} (slower|calmer|simpler|sparser|less busy|fewer|half as (busy|fast)|kam karo|dheere( karo)?|slow karo)\b|\bslow (the |my )?hats down\b|\btoo many hats\b|\bhats (are |is )?too (busy|fast)\b/.test(t)) return 'slower';
+  if(/\b(faster|quicker|busier|more|double|doubled|extra|tighter|speed up)\b( the| my)? hats\b|\bhats\b( [a-z]+){0,3} (faster|quicker|busier|double time|tez( karo)?|fast karo|zyada karo|badhao)\b|\bspeed (the |my )?hats up\b|\bhats (are |is )?too (slow|sparse|empty)\b/.test(t)) return 'faster';
+  return null; }
 /* only the plain "add a clap" / "add a snare" (maybe "on 2 and 4", "too", "and ..."); "add a snare roll", "a snare sound to the keys" are not a backbeat change */
 function plainClapSnare(t){ const m=t.match(/\badd (a |some |the )?(claps?|snares?)\b(.*)$/); if(!m) return false;
   const rest=m[3].replace(/[^a-z0-9 ]+/g,' ').split(/\b(?:and|plus|then|with|also)\b/)[0];
@@ -174,7 +187,7 @@ function plainClapSnare(t){ const m=t.match(/\badd (a |some |the )?(claps?|snare
 /* the parser's view of a request: lower case, common spellings joined ("hi-hats" → hats, "lo-fi" → lofi, "un-mute" → unmute),
    and the commonest typos fixed ("basline", "anothr one", "melodie") */
 function askText(raw){
-  return ' '+String(raw||'').toLowerCase().replace(/hi[\s-]?hats?|high[\s-]?hats?|hihats?/g,'hats').replace(/drum ?(and|&|n|'n') ?bass|d ?& ?b|d n b/g,'dnb').replace(/hip[\s-]?hop/g,'hiphop').replace(/lo[\s-]?fi/g,'lofi').replace(/eighths?|8ths?|8th notes?|eight notes?|8\s*\/\s*8/g,' 8th ').replace(/sixteenths?|16ths?|16 notes?|16\s*\/\s*16/g,' 16th ').replace(/beats per minute|bpm/g,' bpm ')
+  return ' '+String(raw||'').toLowerCase().replace(/hi[\s-]?hats?|high[\s-]?hats?|hihats?/g,'hats').replace(/\bhat\b/g,'hats').replace(/drum ?(and|&|n|'n') ?bass|d ?& ?b|d n b/g,'dnb').replace(/hip[\s-]?hop/g,'hiphop').replace(/lo[\s-]?fi/g,'lofi').replace(/eighths?|8ths?|8th notes?|eight notes?|8\s*\/\s*8/g,' 8th ').replace(/sixteenths?|16ths?|16 notes?|16\s*\/\s*16/g,' 16th ').replace(/beats per minute|bpm/g,' bpm ')
     /* "why is the bass so loud?", "why does the melody sound so busy?": a comment that it is too loud / too busy (QA, 22 Nov fix 3) */
     .replace(/\bwhy (?:is|are|does|do) (the |my |this |that )?([a-z0-9 ]{2,20}?) (?:sound |sounding |get |getting )?(?:so|that|this|too) (loud|quiet|soft|busy|muddy|boomy|harsh|bright|dark|thin|low|high|fast|slow)\b/g,'$1$2 is too $3')
     .replace(/\bun[\s-]+(mute|solo)/g,'un$1').replace(/\b(basline|bassine|bassslines?|basslin)\b/g,'bassline').replace(/\b(baslines)\b/g,'basslines').replace(/\b(anothr|anotehr|antoher|anothor|anoter)\b/g,'another').replace(/\b(melodie|melodi|meoldy|mellody|melidy|mleody)\b/g,'melody').replace(/\b(chrods|cords)\b/g,'chords').replace(/\bmor\b/g,'more').replace(/\bteh\b/g,'the')
@@ -190,7 +203,12 @@ function brainCore(raw,sws){
   const artist=artistIn(raw); let ref=artist?(artistAlias(artist,raw)||artist.name):undefined; /* "like Black Coffee" keeps Black Coffee, not the entry's first name */
   const plm=raw.match(/\b(?:like|from|vibe of|in the style of)\s+(?:my\s+)?(.+?)\s+playlist\b/i)||raw.match(/\bmy playlist\s+["“]?([^"”,.]+)["”]?/i);
   if(plm&&typeof findPlaylist==='function'&&findPlaylist(plm[1])) ref='playlist '+plm[1];
-  const style=(STYLE_WORDS.find(([k,re])=>re.test(t))||[])[0];
+  let style=(STYLE_WORDS.find(([k,re])=>re.test(t))||[])[0];
+  /* half time is a drum feel on the beat that plays (QA, 28 Nov AI-15); with no beat yet, a new beat with that feel (dubstep when nothing else is known) */
+  const feel=feelSaid(t), hasBeat=PROJ.tracks.some(x=>x.role==='drums'&&x.recipe), newBeat=feel&&(!hasBeat||/\b(a|an|new|another|different|fresh|other)\s+(?:[a-z-]+\s+){0,3}(beat|drums|groove|drum beat|loop)\b/.test(t));
+  if(feel&&hasBeat&&!newBeat&&!style&&!artist) return {actions:[{type:'groove',track:'drums',feel}]};
+  if(feel==='half'&&!style&&!artist&&!hasBeat&&!PROJ.style&&!PROJ.ref) style='dubstep';
+  { const hs=hatStepSaid(t); if(hs&&hasBeat&&!style&&!artist) return {actions:[{type:'hats',pattern:hs}]}; }
   /* sing a part over the beat */
   /* "record my bassline", "let me record the bass with my voice", "i'll hum it" are sung takes (UX-14); a hum with no part named is a melody (the bassline right after talking about the bass) */
   const singAsk=/\b(sing|hum|whistle|record (my )?voice|let me (do|try)|with my voice|record (my|the) (bass ?line|bass|chords?|melody|lead|hook|tune))\b/.test(t)&&!AUD_NOUN.test(t.replace(/\bmy voice\b/,''));
@@ -275,10 +293,10 @@ function brainCore(raw,sws){
     else if(mixVerb==='solo') A.push({type:'mix',track:role,solo:true}); else if(mixVerb==='unsolo') A.push({type:'mix',track:role,solo:false}); else A.push({type:'remove',track:role});
   } else if(swap){ A.push({type:'instrument',track:role,instrument:role==='drums'&&iw==='bass808'?'kit808':iw}); }
   else {
-    const hatsKind=/\bhats\b/.test(t)?(/16th/.test(t)?'16th':/\b8th\b/.test(t)?'8th':/off ?-?beat/.test(t)?'offbeat':/\b(roll|rolls|trap)\b/.test(t)?'trap':/\bopen\b/.test(t)?'open':/shaker/.test(t)?'shaker':/quarter/.test(t)?'quarter':(PROJ.tracks.some(x=>x.role==='drums')?'8th':'')):null;
+    const hatsKind=/\bhats\b/.test(t)?(/16th/.test(t)?'16th':/\b8th\b/.test(t)?'8th':/off ?-?beat/.test(t)?'offbeat':/\b(roll|rolls)\b/.test(t)?'rolls':/\btrap\b/.test(t)?'trap':/\bopen\b/.test(t)?'open':/shaker/.test(t)?'shaker':/quarter/.test(t)?'quarter':(PROJ.tracks.some(x=>x.role==='drums')?'8th':'')):null;
     const wantDrums=/\b(drums?|beat|beats|kick|groove)\b/.test(t)||/4\s*\/\s*4|four on the floor/.test(t)||(style&&!/\b(bass|chords?|melody|hats)\b/.test(t)&&!PROJ.tracks.some(x=>x.role==='drums'));
     const claps=/\bclaps?\b/.test(t)?true:undefined, perc=/\b(percussion|congas?|bongos?|rims?)\b/.test(t)?3:undefined, shaker=/\bshakers?\b/.test(t)?true:undefined, open=/\bopen hats?\b/.test(t)?true:undefined;
-    if(wantDrums) A.push({type:'add_drums',ref,style:style||(!ref&&/4\s*\/\s*4|four on the floor/.test(t)&&!PROJ.style?'house':undefined),kit:iw==='bass808'?'kit808':undefined,hats:hatsKind&&hatsKind!=='open'&&hatsKind!=='shaker'?hatsKind:undefined,claps,perc,shaker,open,swing:sws!=null?sws:undefined});
+    if(wantDrums) A.push({type:'add_drums',ref,style:style||(!ref&&/4\s*\/\s*4|four on the floor/.test(t)&&!PROJ.style?'house':undefined),kit:iw==='bass808'?'kit808':undefined,hats:hatsKind&&hatsKind!=='open'&&hatsKind!=='shaker'?hatsKind:undefined,claps,perc,shaker,open,swing:sws!=null?sws:undefined,feel:feel==='half'&&style!=='dubstep'?'half':undefined});
     else if(hatsKind) A.push({type:'hats',pattern:hatsKind,style});
     if(/\b(bass ?line|bass)\b/.test(t)) A.push({type:'add_bass',style,ref,instrument:iw&&(INST.get(iw)||{}).cat==='Bass'?iw:undefined});
     if(iw&&!role&&/\b(add|want|put|give|layer|bring in|with|need)\b/.test(t)&&!/\b(drums?|beat|bass|chords?|melody)\b/.test(t)){ const I=INST.get(iw)||{}; if(I.cat==='Bass') A.push({type:'add_bass',style,ref,instrument:iw,new:true}); else if(/choir|strings|pad|organ|cello|brass/.test(iw)) A.push({type:'add_chords',style,ref,instrument:iw}); else A.push({type:'add_melody',style,ref,instrument:iw}); }

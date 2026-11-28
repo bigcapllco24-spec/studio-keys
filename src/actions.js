@@ -89,7 +89,15 @@ function adoptVibe(s,artist,a,noKey){
   if(!noKey&&!PROJ.key&&!BATCH.key&&artist&&!PROJ.tracks.some(t=>t.role!=='drums')) setKey(parseKey(artist.key));
 }
 function ensureProg(force){ if(PROJ.prog&&!force) return; const k=projectKey(), list=PROGS[k.mode]||PROGS.minor; let p, n=0; do{ p=list[Math.floor(Math.random()*list.length)]; n++; }while(force&&PROJ.prog&&n<9&&p.join()===PROJ.prog.join()); PROJ.prog=p.slice(); }
-const HAT_KIND={'8':'8th','8ths':'8th',eighth:'8th',eighths:'8th','8th':'8th','16':'16th','16ths':'16th',sixteenth:'16th',sixteenths:'16th','16th':'16th',quarters:'quarter',quarter:'quarter','4':'quarter',offbeat:'offbeat',offbeats:'offbeat',shuffle:'shuffle16',shuffled:'shuffle16',shuffle16:'shuffle16',trap:'trap',rolls:'trap',drill:'drill',none:'none',off:'none'};
+const HAT_KIND={'8':'8th','8ths':'8th',eighth:'8th',eighths:'8th','8th':'8th','16':'16th','16ths':'16th',sixteenth:'16th',sixteenths:'16th','16th':'16th',quarters:'quarter',quarter:'quarter','4':'quarter',offbeat:'offbeat',offbeats:'offbeat',shuffle:'shuffle16',shuffled:'shuffle16',shuffle16:'shuffle16',trap:'trap',rolls:'rolls',roll:'rolls',drill:'drill',none:'none',off:'none',
+  faster:'faster',quicker:'faster',busier:'faster',more:'faster',up:'faster',double:'faster',slower:'slower',fewer:'slower',less:'slower',calmer:'slower',down:'slower',half:'slower',simpler:'slower'};
+/* hats one step faster or slower (QA, 28 Nov AI-15): quarter → 8th → 16th → 16ths with rolls; off-beats → off-beats with 16th ghosts → 16th;
+   trap and drill hats (8ths with rolls) → 16ths with rolls. null at the top or the bottom (the reply says so). */
+function hatStepOf(rec,dir){ const h=(rec&&rec.hats)||'8th', r=!!(rec&&rec.rolls)&&!/^(trap|drill|none)$/.test(h);
+  if(dir>0) return r?null:h==='none'||h==='quarter'?{hats:'8th',rolls:false}:h==='offbeat'?{hats:'offbeat16',rolls:false}:h==='8th'||h==='offbeat16'?{hats:'16th',rolls:false}:h==='trap'||h==='drill'?{hats:'16th',rolls:true}:{rolls:true};
+  return r?{rolls:false}:h==='16th'||h==='shuffle16'||h==='trap'||h==='drill'?{hats:'8th',rolls:false}:h==='offbeat16'?{hats:'offbeat',rolls:false}:h==='8th'?{hats:'quarter',rolls:false}:null; }
+const HAT_WORD={offbeat:'off-beat hats',offbeat16:'off-beat hats with 16th ghosts','8th':'8th hats','16th':'16th hats',shuffle16:'shuffled 16th hats',trap:'trap hats with rolls',drill:'drill hats with rolls',quarter:'quarter-note hats',none:'no hats'};
+const hatWord=rec=>(HAT_WORD[rec.hats]||'hats')+(rec.rolls&&!/^(trap|drill|none)$/.test(rec.hats)?' with rolls':'');
 /* swing: a number (0..0.4, 0.333 = full triplet swing; above 1 it is a percent, 50 straight to 66 triplet), "58%",
    or words ("more", "less", "a bit more", "a bit less", "none"), stepped from the beat's current swing (curSwing).
    The user's own swing words win over the AI's number, once per request, so "less swing" always steps down. */
@@ -97,9 +105,9 @@ function swingOver(a,curSwing){
   if(BATCH.swing!=null) return a.swing==null?undefined:BATCH.swing;
   const said=typeof swingSaid==='function'?swingSaid(LAST_TEXT.text):null;
   const v=resolveSwing(said!=null?said:a.swing,curSwing); if(v!==undefined&&said!=null) BATCH.swing=v; return v; }
-function grooveOver(a,curSwing){
-  const o={kick:a.kick,back:a.back||(a.claps===true||a.clap===true?'clap':a.snare===true?'snare':undefined),open:a.open,shaker:a.shaker,ghost:a.ghost,swing:swingOver(a,curSwing),energy:a.energy,fill:a.fill,ride:a.ride};
-  if(a.hats===false) o.hats='none'; else if(typeof a.hats==='string'){ const k=HAT_KIND[a.hats.toLowerCase()]||a.hats.toLowerCase(); if(k==='open') o.open=true; else if(k==='shaker') o.shaker=true; else o.hats=k; }
+function grooveOver(a,curSwing,cur){
+  const o={feel:a.feel!=null?(/half/i.test(String(a.feel))?'half':'normal'):undefined,kick:a.kick,back:a.back||(a.claps===true||a.clap===true?'clap':a.snare===true?'snare':undefined),open:a.open,shaker:a.shaker,ghost:a.ghost,swing:swingOver(a,curSwing),energy:a.energy,fill:a.fill,ride:a.ride};
+  if(a.hats===false) o.hats='none'; else if(typeof a.hats==='string'){ const k=HAT_KIND[a.hats.toLowerCase()]||a.hats.toLowerCase(); if(k==='open') o.open=true; else if(k==='shaker') o.shaker=true; else if(k==='rolls') o.rolls=true; else if(k==='faster'||k==='slower'){ if(cur) Object.assign(o,hatStepOf(cur,k==='faster'?1:-1)||{}); } else { o.hats=k; o.rolls=false; } }
   const pw=[a.perc,a.percussion,a.congas===true?'congas':null].filter(x=>typeof x==='string').join(' ').toLowerCase();
   if(pw){ const set=[]; [[45,/conga|bongo|hand/],[37,/rim/],[47,/tom/],[56,/cowbell/],[50,/high tom|timbale/]].forEach(([n,re])=>{ if(re.test(pw)) set.push(n); }); if(set.length){ o.percSet=set; o.perc=set.length; } else o.perc=2; }
   else if(a.perc!=null) o.perc=clamp(Math.round(+a.perc),0,3);
@@ -394,7 +402,15 @@ function onePart(list,depth){
     const SL=songArranged()&&!list.some(a=>/^(parts|transition|section)$/.test(a.type))?sectionSayFix(tt):null;
     const L=SL?SL:!wide?null:PAN_SAID.test(tt)&&!list.some(a=>a.type==='track_fx'&&/pan/i.test(String(a.effect||'')))?panFix(tt):songArranged()&&secSaid()&&/\b(bring|start|let|add|put|take|drop|remove|kill|cut|pull)\b/.test(tt)&&!/\b(a|an|some|new|another|second)\s+(bass ?line|bass|chords?|melody|beat|drums)\b/.test(tt)?localBrain(said):null;
     if(L&&(L.reply||(L.actions||[]).length)&&(!(L.actions||[]).length||L.actions.every(a=>/^(track_fx|parts|mix)$/.test(a.type)))){ BATCH.local=L; return (L.actions||[]).map(normAction).filter(a=>a&&ACT[a.type]); } }catch(e){ console.warn('words first',e); } }
+  /* "make it half time" and "make the hats faster" mean one thing: the AI's dubstep switch, halved tempo or plain 8th hats are replaced by the
+     offline brain's drum change (half-time feel on the same style, tempo and kit; hats one step up or down) (QA, 28 Nov AI-15) */
+  const feelW=typeof feelSaid==='function'?feelSaid(askText(said)):null, hatW=typeof hatStepSaid==='function'?hatStepSaid(askText(said)):null;
+  if(!depth&&(feelW||hatW)&&list.every(a=>/^(groove|hats|add_drums|vary|style|vibe|tempo|transport|drum_pattern)$/.test(a.type))){ try{ const L=localBrain(said);
+    if(L&&(L.actions||[]).length&&L.actions.every(a=>/^(groove|hats)$/.test(a.type))){ BATCH.local=L; return L.actions.map(normAction).filter(a=>a&&ACT[a.type]); } }catch(e){ console.warn('feel words',e); } }
   for(let a of list){
+    /* "half time" never switches the song to dubstep unless dubstep is said */
+    if(feelW==='half'&&/^(style|vibe)$/.test(a.type)&&!a.ref&&!a.artist&&pickStyle(a.style||a.value)==='dubstep'&&PROJ.style&&PROJ.style!=='dubstep'){ dropped.push(a); continue; }
+    if(feelW==='half'&&a.type==='add_drums'&&a.feel==null&&!/\bdubstep\b/.test(lc)) a=Object.assign({},a,{feel:'half'});
     if(kept.size){ const r0=actRole(a);
       if(r0&&kept.has(r0)&&a.type!=='transport'){ dropped.push(a); continue; }
       if(/^(vibe|style|new_project|arrange)$/.test(a.type)&&!whole){ dropped.push(a); continue; }
@@ -561,18 +577,33 @@ const ACT={
     if(mine){ setKey(parseKey(a.key)); PROJ.keyBy='you'; } else if(k&&!PROJ.key) setKey(k); ensureProg(true);
     return artist?`Vibe: ${artist.name}, ${artist.desc} (${CTRL.bpm} BPM, ${keyName(projectKey())})`:`Vibe: ${STYLES[s].name}, ${CTRL.bpm} BPM`; },
   add_drums(a){ const {s,artist}=resolveVibe(a); adoptVibe(s,artist,a,true);
-    const rec=grooveRecipe(s,artist,grooveOver(a,grooveRecipe(s,artist).swing)), seed=+a.seed||newSeed();
+    const base=grooveRecipe(s,artist), rec=grooveRecipe(s,artist,grooveOver(a,base.swing,base)), seed=+a.seed||newSeed();
     const kit=resolveInst(a.kit||a.instrument,'drums')||(artist&&artist.sounds.kit)||STYLES[s].kit, I=loadI(kit);
     const g=makeGroove(rec,L_(),seed); if(BATCH.swing!=null) BATCH.swingShown=true;
     addTrack({role:'drums',inst:kit,zone:'pads',gen:true,name:'Drums',events:g.events,recipe:rec,seed,style:s,ref:artist?artist.name:undefined,desc:g.desc},{replaceRole:'drums'});
     return `${artist?artist.name+'-style':STYLES[s].name} drums on ${I.name}: ${g.desc}`; },
   hats(a){ const kind=HAT_KIND[String(a.pattern||a.value||'8th').toLowerCase()]||String(a.pattern||a.value||'8th').toLowerCase();
-    let t=findTrack('drums'); if(!t||!t.recipe){ return ACT.add_drums(Object.assign({},a,{hats:kind})); }
-    const over=kind==='open'?{open:true}:kind==='shaker'?{shaker:true}:{hats:kind};
+    let t=findTrack('drums'); if(!t||!t.recipe){ return ACT.add_drums(Object.assign({},a,{hats:kind==='faster'?'16th':kind==='slower'?'quarter':kind})); }
+    const was=hatWord(t.recipe);
+    /* faster / slower: one step from the hats that play now, and the reply names the real result (QA, 28 Nov AI-15) */
+    if(kind==='faster'||kind==='slower'){ const st=hatStepOf(t.recipe,kind==='faster'?1:-1);
+      if(!st){ songNote(kind==='faster'?`The hats are already ${was}, as busy as they go. Want a shaker or more percussion?`:`The hats are already ${was}, as sparse as they go. Say “no hats” to take them out.`); BATCH.declined=true; return; }
+      regenTrack(t,{seed:t.seed,recipe:st}); return `${kind==='faster'?'Faster':'Slower'} hats: ${hatWord(t.recipe)} (were ${was})`; }
+    if(kind==='rolls'){ if(t.recipe.rolls||/^(trap|drill)$/.test(t.recipe.hats)){ songNote(`The hats already have rolls (${was}).`); BATCH.declined=true; return; }
+      regenTrack(t,{seed:t.seed,recipe:t.recipe.hats==='none'?{hats:'8th',rolls:true}:{rolls:true}}); return `Hat rolls: ${hatWord(t.recipe)}`; }
+    const over=kind==='open'?{open:true}:kind==='shaker'?{shaker:true}:{hats:kind,rolls:false};
     regenTrack(t,{seed:t.seed,recipe:over}); return kind==='none'?'Hi-hats removed':`Hi-hats: ${t.desc}`; },
   groove(a){ const t=findTrack(a.track||'drums'); if(!t||t.role!=='drums') return;
     if(!t.recipe) return ACT.add_drums(a);
-    const prev=+t.recipe.swing||0, over=grooveOver(a,prev); if(a.change!=null) over.energy=(t.recipe.energy||3)+Math.sign(+a.change);
+    /* half time is a feel on these drums (snare on 3, sparser kick): same style, tempo and kit; double time undoes it (QA, 28 Nov AI-15) */
+    if(a.feel!=null&&a.feel!==''){ const f=/half/i.test(String(a.feel))?'half':'normal', R=t.recipe, native=/^(halftime|trap|drill)$/.test(R.kick), on=R.feel==='half';
+      const back={clap:'clap',snare:'snare',rim:'rim',dembow:'snare'}[R.back]||'snare', sn=((STYLES[t.style]||STYLES[PROJ.style]||{}).name||'').replace(/&/g,'and'), bpm=Math.round(CTRL.bpm);
+      const rest=Object.assign({},a); delete rest.feel; const more=Object.keys(rest).some(k=>!/^(type|track|seg)$/.test(k)&&rest[k]!=null);
+      if(f==='half'&&(on||native)){ songNote(`The drums already play half time: ${back} on 3, ${bpm} BPM.`); if(!more){ BATCH.declined=true; return; } return ACT.groove(rest); }
+      if(f==='normal'&&!on){ songNote(native?`These ${sn||''} drums are half time by style, ${back} on 3. Say faster hats or a new tempo for more drive.`.replace(/ {2,}/g,' '):`The drums are already in normal time, ${back} on 2 and 4.`); if(!more){ BATCH.declined=true; return; } return ACT.groove(rest); }
+      regenTrack(t,{seed:t.seed,recipe:{feel:f}}); const r1=f==='half'?`Half-time drums: ${back} on 3, still ${bpm} BPM${sn?' '+sn:''}`:`Normal-time drums again: ${back} on 2 and 4, still ${bpm} BPM`;
+      if(!more) return r1; const r2=ACT.groove(rest); return r2?`${r1}; ${r2}`:r1; }
+    const prev=+t.recipe.swing||0, over=grooveOver(a,prev,t.recipe); if(a.change!=null) over.energy=(t.recipe.energy||3)+Math.sign(+a.change);
     Object.keys(over).forEach(k=>over[k]===undefined&&delete over[k]);
     /* the swing was already set and shown by vary or add_drums in this request: no second chip */
     if(BATCH.swingShown&&Object.keys(over).join()==='swing'&&Math.abs(over.swing-prev)<0.001) return;
