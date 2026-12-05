@@ -423,6 +423,32 @@ try {
     await openSongs(); for (let i = 0; i < 2; i++) { document.querySelector(`[data-pdel="${k}"]`).click(); await W(150); } $('#projModal').hidden = true;
     await saveNamed(true); const quiet = await has(); await saveNamed(false); const saved = await has(); return { quiet, saved, hdr: $('#saveState').textContent, flag: store.get('detached', null) }; });
   ok('Save after deleting the open song saves it again', !sd.quiet && sd.saved && /^Saved/.test(sd.hdr) && !sd.flag, JSON.stringify(sd));
+  // UX-23 (QA, 5 Dec): one slow fader / dial / hardware move is ONE Undo step back to where it started; 7 fader moves don't push a note edit out of the history
+  await E(async () => { await newSong('Smoke faders'); setView('playlist'); runActions([{ type: 'add_drums', style: 'house', seed: 5230 }, { type: 'add_bass', seed: 5231 }, { type: 'add_chords', seed: 5232 }]); }); await W(400);
+  const fdBass = await E(() => PROJ.tracks.find(t => t.role === 'bass').id), fdVol = () => E(id => PROJ.tracks.find(t => t.id === id).vol, fdBass);
+  const fdDrag = async (x0, y0, x1, y1, ms = 2500, n = 16) => { await p.mouse.move(x0, y0); await p.mouse.down(); for (let i = 1; i <= n; i++) { await p.mouse.move(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n); await W(ms / n); } await p.mouse.up(); await W(150); };
+  const fdBox = sel => E(q => { const el = document.querySelector(q); el.scrollIntoView({ block: 'center' }); const r = el.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; }, sel);
+  const fdUndo = async (read, act) => { const v0 = await read(), u0 = await E(() => UNDO.stack.length); await act(); await W(100); const v1 = await read(), steps = await E(() => UNDO.stack.length) - u0;
+    await E(() => undo()); const back = await read(); await E(() => redo()); const re = await read(); return { steps, moved: v0 !== v1, back: back === v0, redo: re === v1 }; };
+  const fdNote = await E(() => { const t = PROJ.tracks.find(t => t.role === 'chords'); undoBoundary(); t.events.splice(0, 1); saveProject(); undoBoundary(); return t.events.length; });
+  const fdA = await fdBox(`.tvol[data-vol="${fdBass}"]`); const fdTrack = await fdUndo(fdVol, () => fdDrag(fdA.x + fdA.w * 0.85, fdA.y + fdA.h / 2, fdA.x + fdA.w * 0.15, fdA.y + fdA.h / 2));
+  await E(() => setView('mixer')); await W(300);
+  const fdLo = () => E(id => PROJ.tracks.find(t => t.id === id).lo || 0, fdBass), fdB = await fdBox(`#mixerView .dial[data-d="eq:${fdBass}:lo"]`);
+  const fdEq = await fdUndo(fdLo, () => fdDrag(fdB.x + fdB.w / 2, fdB.y + fdB.h / 2, fdB.x + fdB.w / 2, fdB.y + fdB.h / 2 - 70));
+  await E(() => setView('playlist')); await W(300);
+  await E(() => { LAYOUT.faders = 8; renderFaders(); $('#faders').hidden = false; }); await W(200);
+  const fdC = await E(id => { const f = document.querySelector(`.fader[data-ch="${id}"]`); f.scrollIntoView({ block: 'center' }); const r = f.querySelector('.ftrk').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top, h: r.height }; }, fdBass);
+  const fdCtl = await fdUndo(fdVol, () => fdDrag(fdC.x, fdC.y + fdC.h * 0.2, fdC.x, fdC.y + fdC.h * 0.8));
+  await E(id => { window.__fdS = { lastCC: {} }; window.__fdD = { cc: { 20: 'vol:' + id }, rel: {} }; }, fdBass);
+  const fdCC = await fdUndo(fdVol, async () => { for (let i = 0; i < 20; i++) { await E(v => handleCC({ name: 'Smoke' }, __fdS, __fdD, 20, v, 1), 100 - i * 4); await W(100); } await W(800); });
+  for (let k = 0; k < 7; k++) { const r = await fdBox(`.tvol[data-vol="${fdBass}"]`); await fdDrag(r.x + r.w * (k % 2 ? 0.2 : 0.8), r.y + r.h / 2, r.x + r.w * (k % 2 ? 0.8 : 0.2), r.y + r.h / 2, 1000, 7); }
+  const fdBack = await E(n => { const c = () => PROJ.tracks.find(t => t.role === 'chords').events.length; let i = 0; while (i < 40 && c() === n && UNDO.stack.length) { undo(); i++; } return { presses: i, ok: c() === n + 1 }; }, fdNote);
+  const fdOk = o => o.steps === 1 && o.moved && o.back && o.redo;
+  ok('a slow 2.5 s track volume drag is 1 Undo step back to the start (Redo puts it back)', fdOk(fdTrack), JSON.stringify(fdTrack));
+  ok('a slow Mixer EQ dial drag is 1 Undo step', fdOk(fdEq), JSON.stringify(fdEq));
+  ok('a slow controller fader drag is 1 Undo step', fdOk(fdCtl), JSON.stringify(fdCtl));
+  ok('20 hardware fader messages over 2 s, then rest, are 1 Undo step', fdOk(fdCC), JSON.stringify(fdCC));
+  ok('a note delete made before 7 fader drags is still undoable', fdBack.ok && fdBack.presses <= 12, `${fdBack.presses} presses`);
 } catch (e) { ok('test run', false, e.message); }
 ok('no page errors', !errs.length, errs.slice(0, 3).join(' | '));
 await b.close();
