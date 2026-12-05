@@ -3402,7 +3402,7 @@ function makeGroove(rec,L,seed){
   const words=[];
   words.push(half?'half-time kick':{four:'four-to-the-floor kick',broken:'broken garage kick',boombap:'boom-bap kick',trap:'trap kick',drill:'drill kick',pop:'pop kick',halftime:'half-time kick',dnb:'two-step drum & bass kick',bhangra:'bhangra kick'}[rec.kick]||'kick');
   if(rec.back!=='none') words.push({clap:'clap',snare:'snare',rim:'rim',dembow:'dembow snare'}[rec.back]+(half||rec.back!=='dembow'&&/^(halftime|trap|drill)$/.test(rec.kick)?' on 3':rec.back==='dembow'?'':' on 2 and 4'));
-  words.push({offbeat:'off-beat hats',offbeat16:'off-beat hats with 16th ghosts','8th':'8th hats','16th':'16th hats',shuffle16:'shuffled 16th hats',trap:'trap hats with rolls',drill:'drill hats',none:'no hats',quarter:'quarter-note hats'}[rec.hats]||'hats')+(rec.rolls&&!/^(trap|drill|none)$/.test(rec.hats)?' with rolls':''));
+  words.push(({offbeat:'off-beat hats',offbeat16:'off-beat hats with 16th ghosts','8th':'8th hats','16th':'16th hats',shuffle16:'shuffled 16th hats',trap:'trap hats with rolls',drill:'drill hats',none:'no hats',quarter:'quarter-note hats'}[rec.hats]||'hats')+(rec.rolls&&!/^(trap|drill|none)$/.test(rec.hats)?(rec.hats==='offbeat16'?' and rolls':' with rolls'):''));
   if(rec.open) words.push('open hats'); if(rec.shaker) words.push('shaker'); if(rec.ride) words.push('ride');
   if(percNotes.length) words.push(percNotes.map(n=>({37:'rims',45:'congas',47:'toms',56:'cowbell',50:'high toms'}[n])).join(' and '));
   if(rec.swing>=0.06) words.push(`${swingName(rec.swing)} (about ${swingPct(rec.swing)}%)`); if(fillEvery){ const fw=fillKind==='snareroll'?'snare roll':fillKind==='tom'?'tom fill':fillKind==='drop'?'kick drop':fillKind==='openhat'?'open-hat lift':fillKind==='clapflam'?'clap build':'hat roll'; words.push(`${/^[aeiou]/.test(fw)?'an':'a'} ${fw} every ${fillEvery} bars`); }
@@ -4907,10 +4907,14 @@ function feelSaid(t){ t=' '+String(t||'').toLowerCase().replace(/-/g,' ')+' '; i
   return null; }
 /* "make the hats faster", "busier hats", "double the hats": one step up; "slower / fewer / half the hats", "calmer hats": one step down.
    A pattern named ("16th hats", "hat rolls", "off-beat hats") wins (hatsKind). Volume words ("softer hats") are a level, not this. */
-const HAT_PATTERN=/\b(16th|16ths|sixteenths?|8th|8ths|eighths?|quarters?|off ?-?beats?|rolls?|trap|drill|open|shakers?)\b/;
-function hatStepSaid(t){ t=' '+String(t||'').toLowerCase()+' '; if(!/\bhats\b/.test(t)||HAT_PATTERN.test(t)) return null;
+/* the request before this one was about the hats ("double them" right after "make the hats faster") */
+const lastHats=()=>{ const c=typeof ASSIST!=='undefined'&&ASSIST.changes&&ASSIST.changes[ASSIST.changes.length-1]; return !!c&&c.song===PROJ.id&&/\b(hi[ -]?)?hats?\b|\bhihats?\b/i.test(c.said||''); };
+const HAT_PATTERN=/\b(16th|16ths|sixteenths?|8th|8ths|eighths?|quarters?|off ?-?beats?|rolls?|trap|drill)\b/;
+/* "an open hat on the off beat", "a shaker" ride along with a hats step; they are not a hats pattern (AI-15 fix 2) */
+const OPEN_HAT=/\bopen hats?\b(?:\s+(?:on|in|at)\s+(?:the\s+)?(?:off ?-?beats?|offbeats?|up ?beats?|upbeats?))?/g;
+function hatStepSaid(t){ t=' '+String(t||'').toLowerCase().replace(OPEN_HAT,' ')+' '; if(!/\bhats\b/.test(t)||HAT_PATTERN.test(t)) return null;
   if(/\b(slower|slow down|fewer|less|calmer|simpler|sparser|lighter|half|halve|thinner|less busy)\b( the| my)? hats\b|\bhats\b( [a-z]+){0,3} (slower|calmer|simpler|sparser|less busy|fewer|half as (busy|fast)|kam karo|dheere( karo)?|slow karo)\b|\bslow (the |my )?hats down\b|\btoo many hats\b|\bhats (are |is )?too (busy|fast)\b/.test(t)) return 'slower';
-  if(/\b(faster|quicker|busier|more|double|doubled|extra|tighter|speed up)\b( the| my)? hats\b|\bhats\b( [a-z]+){0,3} (faster|quicker|busier|double time|tez( karo)?|fast karo|zyada karo|badhao)\b|\bspeed (the |my )?hats up\b|\bhats (are |is )?too (slow|sparse|empty)\b/.test(t)) return 'faster';
+  if(/\bdouble (up )?(the |my )?hats\b|\bhats\b( [a-z]+){0,3} double( up| them)?\b|\bdouble up\b|\b(faster|quicker|busier|more|double|doubled|extra|tighter|speed up)\b( the| my)? hats\b|\bhats\b( [a-z]+){0,3} (faster|quicker|busier|double time|tez( karo)?|fast karo|zyada karo|badhao)\b|\bspeed (the |my )?hats up\b|\bhats (are |is )?too (slow|sparse|empty)\b/.test(t)) return 'faster';
   return null; }
 /* only the plain "add a clap" / "add a snare" (maybe "on 2 and 4", "too", "and ..."); "add a snare roll", "a snare sound to the keys" are not a backbeat change */
 function plainClapSnare(t){ const m=t.match(/\badd (a |some |the )?(claps?|snares?)\b(.*)$/); if(!m) return false;
@@ -4938,9 +4942,20 @@ function brainCore(raw,sws){
   let style=(STYLE_WORDS.find(([k,re])=>re.test(t))||[])[0];
   /* half time is a drum feel on the beat that plays (QA, 28 Nov AI-15); with no beat yet, a new beat with that feel (dubstep when nothing else is known) */
   const feel=feelSaid(t), hasBeat=PROJ.tracks.some(x=>x.role==='drums'&&x.recipe), newBeat=feel&&(!hasBeat||/\b(a|an|new|another|different|fresh|other)\s+(?:[a-z-]+\s+){0,3}(beat|drums|groove|drum beat|loop)\b/.test(t));
-  if(feel&&hasBeat&&!newBeat&&!style&&!artist) return {actions:[{type:'groove',track:'drums',feel}]};
+  /* the other clauses of the same sentence still count: "do the drums half-time and add an open hat", "faster hats and add a clap",
+     "half time drums and a new bassline"; a tempo said in the same clause ("half time at 160 bpm") is kept too (AI-15 fix 1) */
+  const clauses=t.split(/\s*(?:,|;|\band then\b|\bthen\b|\band\b|\balso\b|\bplus\b|\bwith\b)\s*/).map(x=>x.trim()).filter(Boolean);
+  const own=c=>feelSaid(' '+c+' ')||hatStepSaid(' '+c+' ')||hatStepSaid(' '+c.replace(/\b(them|those)\b/,'hats')+' ')&&lastHats();
+  const tempoIn=c=>{ const m=c.match(/(\d{2,3}(?:\.\d)?)\s*bpm/)||c.match(/\btempo (?:down |up )?(?:to |of |at )?(\d{2,3})\b/)||tempoAt(' '+c+' ',PROJ.style); return m&&+m[1]>=60&&+m[1]<=200?[{type:'tempo',bpm:+m[1]}]:[]; };
+  const ride=/\bopen hats?\b/.test(t)||/\bshakers?\b/.test(t), extraC=c=>/\b(open hats?|shakers?)\b/.test(c)&&!/\b(bass ?line|bass|chords?|pads?|melody|kick|snares?|claps?|percussion)\b/.test(c);
+  const withRest=acts=>{ if(ride) acts.push(Object.assign({type:'groove',track:'drums'},/\bopen hats?\b/.test(t)?{open:true}:{},/\bshakers?\b/.test(t)?{shaker:true}:{}));
+    for(const c of clauses){ if(own(c)){ acts.push(...tempoIn(c)); continue; } if(extraC(c)) continue; if(!/[a-z]{3}/.test(c)||/^(please|now|ok|okay|too|as well|it|that|this|them)$/.test(c)) continue;
+      try{ const r=brainCore(c,sws), ra=(r.actions||[]).slice(); if(!ra.some(a=>a.type==='tempo')) ra.push(...tempoIn(c)); ra.forEach(a=>{ if(!acts.some(b=>JSON.stringify(b)===JSON.stringify(a))) acts.push(a); }); }catch(e){} } return {actions:acts}; };
+  if(feel&&hasBeat&&!newBeat&&!style&&!artist) return withRest([{type:'groove',track:'drums',feel}]);
   if(feel==='half'&&!style&&!artist&&!hasBeat&&!PROJ.style&&!PROJ.ref) style='dubstep';
-  { const hs=hatStepSaid(t); if(hs&&hasBeat&&!style&&!artist) return {actions:[{type:'hats',pattern:hs}]}; }
+  /* "double them" / "make them faster" right after a hats request: the hats */
+  { const hs=hatStepSaid(t)||(lastHats()&&/\b(them|those)\b/.test(t)?hatStepSaid(t.replace(/\b(them|those)\b/,'hats')):null);
+    if(hs&&!style&&!artist) return hasBeat?withRest([{type:'hats',pattern:hs}]):{actions:[{type:'hats',pattern:hs}]}; }
   /* sing a part over the beat */
   /* "record my bassline", "let me record the bass with my voice", "i'll hum it" are sung takes (UX-14); a hum with no part named is a melody (the bassline right after talking about the bass) */
   const singAsk=/\b(sing|hum|whistle|record (my )?voice|let me (do|try)|with my voice|record (my|the) (bass ?line|bass|chords?|melody|lead|hook|tune))\b/.test(t)&&!AUD_NOUN.test(t.replace(/\bmy voice\b/,''));
@@ -5028,7 +5043,7 @@ function brainCore(raw,sws){
     const hatsKind=/\bhats\b/.test(t)?(/16th/.test(t)?'16th':/\b8th\b/.test(t)?'8th':/off ?-?beat/.test(t)?'offbeat':/\b(roll|rolls)\b/.test(t)?'rolls':/\btrap\b/.test(t)?'trap':/\bopen\b/.test(t)?'open':/shaker/.test(t)?'shaker':/quarter/.test(t)?'quarter':(PROJ.tracks.some(x=>x.role==='drums')?'8th':'')):null;
     const wantDrums=/\b(drums?|beat|beats|kick|groove)\b/.test(t)||/4\s*\/\s*4|four on the floor/.test(t)||(style&&!/\b(bass|chords?|melody|hats)\b/.test(t)&&!PROJ.tracks.some(x=>x.role==='drums'));
     const claps=/\bclaps?\b/.test(t)?true:undefined, perc=/\b(percussion|congas?|bongos?|rims?)\b/.test(t)?3:undefined, shaker=/\bshakers?\b/.test(t)?true:undefined, open=/\bopen hats?\b/.test(t)?true:undefined;
-    if(wantDrums) A.push({type:'add_drums',ref,style:style||(!ref&&/4\s*\/\s*4|four on the floor/.test(t)&&!PROJ.style?'house':undefined),kit:iw==='bass808'?'kit808':undefined,hats:hatsKind&&hatsKind!=='open'&&hatsKind!=='shaker'?hatsKind:undefined,claps,perc,shaker,open,swing:sws!=null?sws:undefined,feel:feel==='half'&&style!=='dubstep'?'half':undefined});
+    if(wantDrums) A.push({type:'add_drums',ref,style:style||(!ref&&/4\s*\/\s*4|four on the floor/.test(t)&&!PROJ.style?'house':undefined),kit:iw==='bass808'?'kit808':undefined,hats:hatsKind&&hatsKind!=='open'&&hatsKind!=='shaker'?hatsKind:undefined,claps,perc,shaker,open,swing:sws!=null?sws:undefined,feel:feel==='half'?'half':undefined});
     else if(hatsKind) A.push({type:'hats',pattern:hatsKind,style});
     if(/\b(bass ?line|bass)\b/.test(t)) A.push({type:'add_bass',style,ref,instrument:iw&&(INST.get(iw)||{}).cat==='Bass'?iw:undefined});
     if(iw&&!role&&/\b(add|want|put|give|layer|bring in|with|need)\b/.test(t)&&!/\b(drums?|beat|bass|chords?|melody)\b/.test(t)){ const I=INST.get(iw)||{}; if(I.cat==='Bass') A.push({type:'add_bass',style,ref,instrument:iw,new:true}); else if(/choir|strings|pad|organ|cello|brass/.test(iw)) A.push({type:'add_chords',style,ref,instrument:iw}); else A.push({type:'add_melody',style,ref,instrument:iw}); }
@@ -5463,6 +5478,8 @@ function localBrain(raw){
     /* "redo it all apart from the bass", "new everything except the chords": a new take of every other part (QA, 22 Nov fix 7) */
     if(P&&P.kept.size&&/^(?:please\s+)?(?:(?:redo|new|change|regenerate|refresh|remake|rework|switch up|swap out|give me new|make new)\s+(?:it all|everything|all of it|every part|all the parts|all|the rest|everything else|the whole (?:thing|song|track|loop))|make\s+(?:it all|everything|all of it)\s+(?:new|fresh|different)|(?:sab|sab kuch|sabhi|saare|sare|baaki sab|baki sab)\s+(?:naya|nayi|naye|alag|badlo|badal do|change)(?:\s+(?:karo|kar do|kardo|do))?)(?:\s+(?:please|else|again|yaar))?$/.test(String(P.restCut||'').toLowerCase().trim())){
       const RS=[...new Set(PROJ.tracks.filter(t=>t.kind==='notes'&&t.gen&&!P.kept.has(t.role)).map(t=>t.role))]; if(RS.length) return {actions:RS.map(r=>({type:'vary',track:r}))}; } }
+  /* "double them" / "make them faster" right after a hats request is the hats, not the drums the focus would name (AI-15 fix 1) */
+  if(lastHats()&&/\b(them|those)\b/i.test(raw)&&/\b(double|faster|quicker|busier|slower|fewer|calmer|halve|simpler)\b/i.test(raw)&&!(ROLE_WORDS.find(([k,re])=>re.test(askText(raw)))||[])[0]) raw=raw.replace(/\b(them|those)\b/i,'the hats');
   raw=focusText(raw);
   /* a bare part name with no request ("thats the melody", "the bass"): no second copy of a part the song already has (QA, 22 Nov fix 5) */
   { const t=' '+askText(raw)+' ', r=(ROLE_WORDS.find(([k,re])=>re.test(t))||[])[0], left=t.replace(/[,.!?;]+/g,' ').replace(/\b(thats|that'?s|that|this|is|it|its|the|my|a|an|yeah|yes|ok|okay|so|oh|wow|nice|cool|bro|yaar|now|one|hats?|drums?|beat|kick|groove|percussion|bass ?line|bass|chords?|pads?|harmony|progression|melody|lead|hook|riff|tune)\b/g,' ').trim();
@@ -5699,7 +5716,7 @@ function hatStepOf(rec,dir){ const h=(rec&&rec.hats)||'8th', r=!!(rec&&rec.rolls
   if(dir>0) return r?null:h==='none'||h==='quarter'?{hats:'8th',rolls:false}:h==='offbeat'?{hats:'offbeat16',rolls:false}:h==='8th'||h==='offbeat16'?{hats:'16th',rolls:false}:h==='trap'||h==='drill'?{hats:'16th',rolls:true}:{rolls:true};
   return r?{rolls:false}:h==='16th'||h==='shuffle16'||h==='trap'||h==='drill'?{hats:'8th',rolls:false}:h==='offbeat16'?{hats:'offbeat',rolls:false}:h==='8th'?{hats:'quarter',rolls:false}:null; }
 const HAT_WORD={offbeat:'off-beat hats',offbeat16:'off-beat hats with 16th ghosts','8th':'8th hats','16th':'16th hats',shuffle16:'shuffled 16th hats',trap:'trap hats with rolls',drill:'drill hats with rolls',quarter:'quarter-note hats',none:'no hats'};
-const hatWord=rec=>(HAT_WORD[rec.hats]||'hats')+(rec.rolls&&!/^(trap|drill|none)$/.test(rec.hats)?' with rolls':'');
+const hatWord=rec=>{ const w=HAT_WORD[rec.hats]||'hats'; return w+(rec.rolls&&!/^(trap|drill|none)$/.test(rec.hats)?(/ with /.test(w)?' and rolls':' with rolls'):''); };
 /* swing: a number (0..0.4, 0.333 = full triplet swing; above 1 it is a percent, 50 straight to 66 triplet), "58%",
    or words ("more", "less", "a bit more", "a bit less", "none"), stepped from the beat's current swing (curSwing).
    The user's own swing words win over the AI's number, once per request, so "less swing" always steps down. */
@@ -5985,6 +6002,45 @@ const volDir=said=>/\b(softer|quieter|more quiet|down|lower|less|too loud|too mu
 /* an absolute volume that goes against the words ("the melody is too quiet" sent as volume 20 from 40): a 3 dB step the right way */
 function volFix(a,T,said){ if(a.type!=='mix'||a.volume==null||!T) return a; const dir=volDir(said); if(dir&&Math.sign(+a.volume-T.vol*100)!==dir){ const b=Object.assign({},a); delete b.volume; b.db=dir*3; return b; } return a; }
 function ontoPart(a,T,said){ return volFix(Object.assign({},a,{track:T.id}),T,said); }
+/* "make it half time" and "make the hats faster" mean one thing (QA, 28 Nov AI-15). Only the AI's wrong bits are replaced: a dubstep style or
+   vibe for "half time", a tempo change the user didn't ask for (no number, bpm or tempo said), kick "halftime" (the feel), a new beat for
+   a feel or hats comment, and plain hats for faster/slower words. Everything else the AI sent stays (a tempo they named, an open hat, claps,
+   other parts), and the feel or hat step is added when the AI forgot it. */
+const GROOVE_KEEP=['open','claps','clap','snare','shaker','ghost','swing','energy','change','perc','percussion','congas','fill','ride','back'];
+function feelFix(list,said){ if(typeof feelSaid!=='function'||!list) return list; const tt=askText(said), feelW=feelSaid(tt), hatW=hatStepSaid(tt); if(!feelW&&!hatW) return list;
+  const hasBeat=PROJ.tracks.some(t=>t.role==='drums'&&t.recipe), newBeat=/\b(a|an|new|another|different|fresh|other)\s+(?:[a-z-]+\s+){0,3}(beat|drums|groove|drum beat|loop)\b/.test(tt)||!hasBeat;
+  const tempoSaid=/\bbpm\b|\btempo\b|\bspeed\b|\b\d{2,3}\b/.test(tt), dub=/\bdubstep\b/.test(tt), again=/\b(another|different|new one|one more|switch it up|change it up)\b/.test(tt);
+  const grooveOf=a=>{ const g={type:'groove',track:'drums'}; GROOVE_KEEP.forEach(k=>{ if(a[k]!=null) g[k]=a[k]; }); return g; };
+  /* the tempo: a number the user said is the tempo; "keep the tempo" never changes it; with half time, an AI tempo near half or double the
+     current one is the AI halving the song and is dropped; "a bit slower / faster" is the usual 5 BPM step (AI-15 fix 2) */
+  const cur=Math.round(CTRL.bpm), um=tt.match(/\b(\d{2,3}(?:\.\d)?)\s*bpm\b/)||tt.match(/\b(?:tempo|bpm|speed)\s+(?:down |up )?(?:to |at |of |on )?(\d{2,3})\b/)||tt.match(/\b(?:at|to)\s+(\d{2,3})\b(?!\s*(?:%|percent|bars?|beats?|db|hz))/), userBpm=um&&+um[1]>=40&&+um[1]<=250?+um[1]:null;
+  const keepT=/\b(keep|same|hold|leave|don'?t change|do not change|not change)( the| my| this)? (tempo|bpm|speed)\b|\b(tempo|bpm|speed) (the same|as it is|stays)\b/.test(tt);
+  const stepW=tt.replace(/\b(faster|slower|quicker|busier|calmer)\s+(the\s+|my\s+)?hats\b|\bhats\b( [a-z]+){0,3} (faster|slower|quicker)\b/g,' '), tStep=(feelW||hatW)&&!userBpm&&!keepT&&/\b(slower|slow (it )?down|faster|speed (it )?up|quicker)\b/.test(stepW)?cur+(/\b(slower|slow (it )?down)\b/.test(stepW)?-5:5)*(/\b(a lot|much|way)\b/.test(stepW)?2:1):null;
+  const halfish=b=>Math.abs(b-cur/2)<=cur*0.08||Math.abs(b-cur*2)<=cur*0.08;
+  let tempoDone=false;
+  let out=[]; for(let a of list){ a=Object.assign({},a);
+    if((feelW||hatW)&&a.type==='tempo'&&hasBeat){ if(keepT||tempoDone) continue; const want=userBpm||tStep;
+      if(want){ a.bpm=want; tempoDone=true; } else if(!tempoSaid||feelW&&halfish(+a.bpm)||hatW&&!feelW) continue; else tempoDone=true;
+      a.words=true; } /* the tempo the words named stays, even with a one-part comment ("faster hats at 128", AI-15 fix 3) */
+    if(feelW){
+      if(/^(style|vibe)$/.test(a.type)&&!a.ref&&!a.artist&&pickStyle(a.style||a.value)==='dubstep'&&!dub&&hasBeat) continue;
+      if(a.type==='vary'&&hasBeat&&!again&&(!a.track||roleWord(a.track)==='drums'||/drum|beat/i.test(String(a.track)))) continue;
+      if(a.type==='groove'&&a.kick==='halftime'){ delete a.kick; if(a.feel==null) a.feel=feelW; }
+      if(a.type==='add_drums'&&hasBeat&&!newBeat){ a=Object.assign(grooveOf(a),{feel:feelW}); }
+      else if(a.type==='add_drums'&&feelW==='half'&&a.feel==null) a.feel='half'; }
+    if(hatW){
+      if(a.type==='hats') a.pattern=hatW;
+      if(a.type==='groove'&&typeof a.hats==='string') a.hats=hatW;
+      if(a.type==='add_drums'&&hasBeat&&!newBeat&&!feelW){ const g=grooveOf(a); out.push({type:'hats',pattern:hatW}); if(Object.keys(g).length>2) out.push(g); continue; }
+      if(a.type==='vary'&&hasBeat&&!again&&(!a.track||roleWord(a.track)==='drums')) continue; }
+    out.push(a); }
+  /* one feel change per request (a second one would only say "already"); the feel or hat step the words asked for is always there */
+  out.forEach(a=>{ if(a.type==='groove'&&a.feel!=null||a.type==='hats'&&hatW) a.words=true; });
+  let seen=false; out=out.filter(a=>{ if(a.type!=='groove'||a.feel==null) return true; if(seen){ delete a.feel; return Object.keys(a).some(k=>!/^(type|track|seg|words)$/.test(k)); } seen=true; return true; });
+  if(feelW&&hasBeat&&!newBeat&&!seen) out.unshift({type:'groove',track:'drums',feel:feelW,words:true});
+  if(hasBeat&&!keepT&&!tempoDone&&(userBpm&&(feelW||hatW)||tStep)) out.push({type:'tempo',bpm:userBpm||tStep,words:true});
+  if(hatW&&hasBeat&&!out.some(a=>a.type==='hats'||a.type==='groove'&&typeof a.hats==='string')) out.unshift({type:'hats',pattern:hatW,words:true});
+  return out; }
 function onePart(list,depth){
   const said=String(LAST_TEXT.text||''); if(!said||!list.length) return list;
   /* praised or protected parts ("the drums are fine, just change the chords") are never touched; the rest of the words is the request */
@@ -6004,15 +6060,10 @@ function onePart(list,depth){
     const SL=songArranged()&&!list.some(a=>/^(parts|transition|section)$/.test(a.type))?sectionSayFix(tt):null;
     const L=SL?SL:!wide?null:PAN_SAID.test(tt)&&!list.some(a=>a.type==='track_fx'&&/pan/i.test(String(a.effect||'')))?panFix(tt):songArranged()&&secSaid()&&/\b(bring|start|let|add|put|take|drop|remove|kill|cut|pull)\b/.test(tt)&&!/\b(a|an|some|new|another|second)\s+(bass ?line|bass|chords?|melody|beat|drums)\b/.test(tt)?localBrain(said):null;
     if(L&&(L.reply||(L.actions||[]).length)&&(!(L.actions||[]).length||L.actions.every(a=>/^(track_fx|parts|mix)$/.test(a.type)))){ BATCH.local=L; return (L.actions||[]).map(normAction).filter(a=>a&&ACT[a.type]); } }catch(e){ console.warn('words first',e); } }
-  /* "make it half time" and "make the hats faster" mean one thing: the AI's dubstep switch, halved tempo or plain 8th hats are replaced by the
-     offline brain's drum change (half-time feel on the same style, tempo and kit; hats one step up or down) (QA, 28 Nov AI-15) */
-  const feelW=typeof feelSaid==='function'?feelSaid(askText(said)):null, hatW=typeof hatStepSaid==='function'?hatStepSaid(askText(said)):null;
-  if(!depth&&(feelW||hatW)&&list.every(a=>/^(groove|hats|add_drums|vary|style|vibe|tempo|transport|drum_pattern)$/.test(a.type))){ try{ const L=localBrain(said);
-    if(L&&(L.actions||[]).length&&L.actions.every(a=>/^(groove|hats)$/.test(a.type))){ BATCH.local=L; return L.actions.map(normAction).filter(a=>a&&ACT[a.type]); } }catch(e){ console.warn('feel words',e); } }
+  if(!depth) list=feelFix(list,said);
   for(let a of list){
-    /* "half time" never switches the song to dubstep unless dubstep is said */
-    if(feelW==='half'&&/^(style|vibe)$/.test(a.type)&&!a.ref&&!a.artist&&pickStyle(a.style||a.value)==='dubstep'&&PROJ.style&&PROJ.style!=='dubstep'){ dropped.push(a); continue; }
-    if(feelW==='half'&&a.type==='add_drums'&&a.feel==null&&!/\bdubstep\b/.test(lc)) a=Object.assign({},a,{feel:'half'});
+    /* the drum change the words themselves ask for ("half time", "faster hats") is never dropped as "a part not named" */
+    if(a.words){ out.push(a); continue; }
     if(kept.size){ const r0=actRole(a);
       if(r0&&kept.has(r0)&&a.type!=='transport'){ dropped.push(a); continue; }
       if(/^(vibe|style|new_project|arrange)$/.test(a.type)&&!whole){ dropped.push(a); continue; }
@@ -6046,7 +6097,7 @@ function onePart(list,depth){
     dropped.push(a); }
   /* a key, tempo or loop length the words don't ask for never comes along with a one-part comment ("make the chords happier" is not a key change;
      "make the bass a bit faster" is the bass, not the tempo) */
-  if(G.size||kept.size) for(let i=out.length-1;i>=0;i--){ const ty=out[i].type; if(ty==='key'&&!/\bkey\b|\b[a-g](?:#|b| sharp| flat)? ?(major|minor)\b/.test(lc)||ty==='tempo'&&!(/\b(bpm|tempo|speed)\b/.test(lc)||/\b(faster|slower)\b/.test(lc)&&!named.size)||ty==='bars'&&!/\bbars?\b|\bloop\b/.test(lc)) dropped.push(...out.splice(i,1)); }
+  if(G.size||kept.size) for(let i=out.length-1;i>=0;i--){ const ty=out[i].type; if(ty==='key'&&!/\bkey\b|\b[a-g](?:#|b| sharp| flat)? ?(major|minor)\b/.test(lc)||ty==='tempo'&&!out[i].words&&!(/\b(bpm|tempo|speed)\b/.test(lc)||/\b(faster|slower)\b/.test(lc)&&!named.size)||ty==='bars'&&!/\bbars?\b|\bloop\b/.test(lc)) dropped.push(...out.splice(i,1)); }
   /* "add a bassline and give me another one": the AI's vary of the drums becomes another bassline */
   const addedOk=new Set(out.map(a=>(/^add_(drums|bass|chords|melody)$/.exec(a.type)||[])[1]).filter(Boolean)), tgt=addedOk.size===1?[...addedOk][0]:G.size===1?[...G][0]:null;
   if(dropped.length&&tgt&&tgt!=='voice'&&!kept.has(tgt)&&!out.some(a=>PART_ACTS.has(a.type)&&actRole(a)===tgt)){ const T=partTrack(tgt), sh=reshapeSaid(lc);
@@ -6180,6 +6231,7 @@ const ACT={
     return artist?`Vibe: ${artist.name}, ${artist.desc} (${CTRL.bpm} BPM, ${keyName(projectKey())})`:`Vibe: ${STYLES[s].name}, ${CTRL.bpm} BPM`; },
   add_drums(a){ const {s,artist}=resolveVibe(a); adoptVibe(s,artist,a,true);
     const base=grooveRecipe(s,artist), rec=grooveRecipe(s,artist,grooveOver(a,base.swing,base)), seed=+a.seed||newSeed();
+    if(rec.feel!=='half'||/^(halftime|trap|drill)$/.test(rec.kick)) delete rec.feel; /* dubstep, trap and drill are half time already */
     const kit=resolveInst(a.kit||a.instrument,'drums')||(artist&&artist.sounds.kit)||STYLES[s].kit, I=loadI(kit);
     const g=makeGroove(rec,L_(),seed); if(BATCH.swing!=null) BATCH.swingShown=true;
     addTrack({role:'drums',inst:kit,zone:'pads',gen:true,name:'Drums',events:g.events,recipe:rec,seed,style:s,ref:artist?artist.name:undefined,desc:g.desc},{replaceRole:'drums'});
@@ -6200,10 +6252,11 @@ const ACT={
     /* half time is a feel on these drums (snare on 3, sparser kick): same style, tempo and kit; double time undoes it (QA, 28 Nov AI-15) */
     if(a.feel!=null&&a.feel!==''){ const f=/half/i.test(String(a.feel))?'half':'normal', R=t.recipe, native=/^(halftime|trap|drill)$/.test(R.kick), on=R.feel==='half';
       const back={clap:'clap',snare:'snare',rim:'rim',dembow:'snare'}[R.back]||'snare', sn=((STYLES[t.style]||STYLES[PROJ.style]||{}).name||'').replace(/&/g,'and'), bpm=Math.round(CTRL.bpm);
-      const rest=Object.assign({},a); delete rest.feel; const more=Object.keys(rest).some(k=>!/^(type|track|seg)$/.test(k)&&rest[k]!=null);
+      const rest=Object.assign({},a); delete rest.feel; const more=Object.keys(rest).some(k=>!/^(type|track|seg|words)$/.test(k)&&rest[k]!=null);
       if(f==='half'&&(on||native)){ songNote(`The drums already play half time: ${back} on 3, ${bpm} BPM.`); if(!more){ BATCH.declined=true; return; } return ACT.groove(rest); }
       if(f==='normal'&&!on){ songNote(native?`These ${sn||''} drums are half time by style, ${back} on 3. Say faster hats or a new tempo for more drive.`.replace(/ {2,}/g,' '):`The drums are already in normal time, ${back} on 2 and 4.`); if(!more){ BATCH.declined=true; return; } return ACT.groove(rest); }
-      regenTrack(t,{seed:t.seed,recipe:{feel:f}}); const r1=f==='half'?`Half-time drums: ${back} on 3, still ${bpm} BPM${sn?' '+sn:''}`:`Normal-time drums again: ${back} on 2 and 4, still ${bpm} BPM`;
+      regenTrack(t,{seed:t.seed,recipe:{feel:f}}); const tA=(BATCH.ran||[]).find(x=>x.type==='tempo'&&+x.bpm>0), bt=tA?`${Math.round(+tA.bpm)} BPM`:`still ${bpm} BPM`;
+      const r1=f==='half'?`Half-time drums: ${back} on 3, ${bt}${sn?' '+sn:''}`:`Normal-time drums again: ${back} on 2 and 4, ${bt}`;
       if(!more) return r1; const r2=ACT.groove(rest); return r2?`${r1}; ${r2}`:r1; }
     const prev=+t.recipe.swing||0, over=grooveOver(a,prev,t.recipe); if(a.change!=null) over.energy=(t.recipe.energy||3)+Math.sign(+a.change);
     Object.keys(over).forEach(k=>over[k]===undefined&&delete over[k]);
@@ -7017,7 +7070,7 @@ function nextStep(){ const has=r=>PROJ.tracks.some(t=>t.role===r);
 function noteChange(said,acts,done,touched){ said=String(said||'').trim(); if(!said) return;
   const named=typeof partsSaid==='function'?[...partsSaid(said)]:[], parts=named.length?named:(touched||[]).filter(r=>r&&r!=='free');
   const what=(done&&done.length?done.join('; '):((BATCH.notes||[]).map(n=>n.text).join(' ')||'nothing changed')).replace(/\s+/g,' ');
-  ASSIST.changes.push({said,parts,line:`“${said.slice(0,70)}” → ${what.slice(0,110)}`}); if(ASSIST.changes.length>20) ASSIST.changes.shift();
+  ASSIST.changes.push({said,parts,song:PROJ.id,line:`“${said.slice(0,70)}” → ${what.slice(0,110)}`}); if(ASSIST.changes.length>20) ASSIST.changes.shift();
   const song=acts.some(a=>/^(arrange|section|parts|transition|vibe|style|new_project)$/.test(a.type)||a.type==='mix'&&/^(all|master)$/i.test(String(a.track||'')));
   /* a request that changed nothing and named no part ("make it shorter" that couldn't be done) keeps the focus (QA, 22 Nov fix 2) */
   if(!song&&!parts.length&&!(done&&done.length)) return;
