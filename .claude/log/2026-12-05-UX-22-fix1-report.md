@@ -1,0 +1,4 @@
+# UX-22 fix 1 (studio-ux-dev, 5 Dec 2026) · preview-ux-22 local a4598ce · patch claude/handover/preview-ux-22.patch (3 commits)
+Each keyboard's bend and mod wheel remembered; unplugging while bending/mod up goes back to another plugged keyboard's position or rest (readout, lights, on-screen wheels too); All notes off always resets bend + mod; CC 121 resets bend; replug starts with no bend. One combined unplug toast whichever port Chrome reports first ("KeyLab 49 and A-88 unplugged: released their notes"); a keyboard that held nothing still says "X disconnected". LCD "UNPLUGGED".
+Files this commit +78/-27: src/midi.js +29/-13 (applyBend, applyMod, wheelsHome, goneToast), src/play.js 1 line (panic → wheelsHome), tests/smoke.mjs +16/-1 (new line: bend+mod, unplug output-first → 0 cents/"Bend 0"/vibrato 0 + right toast; bend + All notes off → 0; two at once → one toast), index.html rebuilt.
+check.sh CHECK OK, SMOKE OK 89, no page errors.
