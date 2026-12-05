@@ -40,7 +40,7 @@ function freeHeld(){ if(!A.ctx){ sustained.clear(); return; } const t=A.ctx.curr
 function susUI(){ const on=sustainOn||SUS.sost; $('#susLed').className='led'+(on?' amber':''); const b=$('#susBtn'); if(b){ b.setAttribute('aria-pressed',String(SUS.latch)); b.classList.toggle('on',on); } }
 function setSustain(on,from){ if(from==='latch') SUS.latch=!!on; else SUS.pedal=!!on; sustainOn=SUS.pedal||SUS.latch; susUI(); if(!sustainOn) freeHeld(); }
 function setSostenuto(on){ on=!!on; if(on===SUS.sost) return; SUS.sost=on; sostHeld.clear(); if(on) active.forEach(v=>{ if(!v.oneShot) sostHeld.add(v); }); else freeHeld(); susUI(); }
-function panic(){ if(A.ctx){ const t=A.ctx.currentTime; LIVE.forEach(v=>v.kill(t)); } active.clear(); sustained.clear(); sostHeld.clear(); pressed.clear(); KB.lit.clear(); KB.pl.clear(); KB.els.forEach(el=>el.classList.remove('on','pl')); SUS.sost=false; setSustain(false,'latch'); setSustain(false); if(typeof HELD!=='undefined') HELD.clear(); }
+function panic(){ if(A.ctx){ const t=A.ctx.currentTime; LIVE.forEach(v=>v.kill(t)); } active.clear(); sustained.clear(); sostHeld.clear(); pressed.clear(); KB.lit.clear(); KB.pl.clear(); KB.els.forEach(el=>el.classList.remove('on','pl')); SUS.sost=false; setSustain(false,'latch'); setSustain(false); if(typeof HELD!=='undefined') HELD.clear(); if(typeof wheelsHome==='function') wheelsHome(); }
 $('#susBtn').onclick=()=>{ ensureAudio(); setSustain(!SUS.latch,'latch'); lcd(`SUSTAIN ${SUS.latch?'ON':'OFF'}`); };
 
 /* ---------- controls ---------- */

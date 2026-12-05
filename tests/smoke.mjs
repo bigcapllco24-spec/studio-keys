@@ -426,12 +426,27 @@ try {
     attachAccess(acc); M.selected = 'all';
     const replug = i => { const port = ins[i]; port.state = 'connected'; port.connection = 'open'; acc.inputs.set(port.id, port); acc.onstatechange({ port }); };
     send(0, [0xB0, 64, 127]); for (const n of [57, 60, 64]) send(0, [0x90, n, 100]); await W(900); R.held = await rms();
-    unplug(0); R.toast = $('#toast').textContent; await W(1000); R.after = await rms(); R.pedal = sustainOn || SUS.pedal; R.left = active.size + sustained.size + pressed.size;
+    unplug(0); await W(150); R.toast = $('#toast').textContent; await W(850); R.after = await rms(); R.pedal = sustainOn || SUS.pedal; R.left = active.size + sustained.size + pressed.size;
     noteOn(71, 100, 'kb'); await W(100); noteOff(71, 'kb'); R.kbRings = sustained.size + active.size;
     replug(0); send(0, [0x90, 60, 100]); send(1, [0x90, 67, 100]); unplug(0);
     R.keys = [...active.keys()].join(); R.lit = [...KB.lit].filter(([, v]) => v > 0).map(([k]) => k).join(); R.inputs = M.inputs.map(i => i.id).join();
     panic(); attachAccess({ inputs: new Map(), outputs: new Map(), onstatechange: null }); setZone('keys', z0); return R; });
   ok('controller: unplugging a keyboard releases its held chord and pedal (fades within a second), keeps the other keyboard\'s note, a computer key after it doesn\'t ring on', up.keys === 'm1:67' && up.lit === '67' && !up.pedal && !up.left && up.inputs === 'ub' && !up.kbRings && up.held - up.after >= 12 && /unplugged: released its notes/.test(up.toast), JSON.stringify(up));
+  // UX-22 fix 1: a keyboard unplugged mid pitch-bend (mod wheel up) puts both back at rest; All notes off does too; the toast is right when the output port goes first or two keyboards go at once
+  const ub = await E(async () => { const W = ms => new Promise(r => setTimeout(r, ms)); ensureAudio(); panic(); const R = {};
+    const mk = (id, name, type = 'input') => ({ id, name, manufacturer: 'Smoke', type, state: 'connected', connection: 'open', onmidimessage: null });
+    const ins = [mk('ba', 'Smoke Bender 49'), mk('bb', 'Smoke KeyLab 49'), mk('bc', 'Smoke A-88')], outp = mk('bo', 'Smoke Bender 49', 'output');
+    const acc = { inputs: new Map(ins.map(i => [i.id, i])), outputs: new Map([[outp.id, outp]]), onstatechange: null };
+    const send = (i, d) => ins[i].onmidimessage({ data: new Uint8Array(d), timeStamp: performance.now() }), gone = port => { (port.type === 'input' ? acc.inputs : acc.outputs).delete(port.id); port.state = 'disconnected'; port.connection = 'closed'; };
+    const bend = () => [Math.round(A.bend.offset.value), $('#bendVal').textContent, Math.round(A.vibGain.gain.value)].join(' ');
+    attachAccess(acc); M.selected = 'all';
+    send(0, [0xE0, 0x7F, 0x7F]); send(0, [0xB0, 1, 127]); send(0, [0x90, 60, 100]); await W(150); R.bent = bend();
+    gone(outp); gone(ins[0]); acc.onstatechange({ port: outp }); await W(30); acc.onstatechange({ port: ins[0] }); await W(200); R.unplugged = bend(); R.toast1 = $('#toast').textContent;
+    send(1, [0xE0, 0x7F, 0x7F]); send(2, [0x90, 64, 100]); await W(150); R.bent2 = bend(); $('#panic').click(); await W(150); R.panic = bend();
+    send(1, [0x90, 62, 100]); gone(ins[1]); gone(ins[2]); acc.onstatechange({ port: ins[1] }); acc.onstatechange({ port: ins[2] }); await W(200); R.toast2 = $('#toast').textContent; R.left = active.size;
+    panic(); attachAccess({ inputs: new Map(), outputs: new Map(), onstatechange: null }); return R; });
+  ok('controller: unplugging mid pitch-bend and mod wheel puts both back at rest, All notes off does too; one right toast when the output goes first or two keyboards go at once', /^200 Bend \+1\.00 35$/.test(ub.bent) && ub.unplugged === '0 Bend 0 0' && /^200 /.test(ub.bent2) && ub.panic === '0 Bend 0 0'
+    && ub.toast1 === 'Smoke Bender 49 unplugged: released its notes' && ub.toast2 === 'Smoke KeyLab 49 and Smoke A-88 unplugged: released their notes' && !ub.left, JSON.stringify(ub));
 } catch (e) { ok('test run', false, e.message); }
 ok('no page errors', !errs.length, errs.slice(0, 3).join(' | '));
 await b.close();

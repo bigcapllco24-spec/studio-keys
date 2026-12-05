@@ -2452,7 +2452,7 @@ function freeHeld(){ if(!A.ctx){ sustained.clear(); return; } const t=A.ctx.curr
 function susUI(){ const on=sustainOn||SUS.sost; $('#susLed').className='led'+(on?' amber':''); const b=$('#susBtn'); if(b){ b.setAttribute('aria-pressed',String(SUS.latch)); b.classList.toggle('on',on); } }
 function setSustain(on,from){ if(from==='latch') SUS.latch=!!on; else SUS.pedal=!!on; sustainOn=SUS.pedal||SUS.latch; susUI(); if(!sustainOn) freeHeld(); }
 function setSostenuto(on){ on=!!on; if(on===SUS.sost) return; SUS.sost=on; sostHeld.clear(); if(on) active.forEach(v=>{ if(!v.oneShot) sostHeld.add(v); }); else freeHeld(); susUI(); }
-function panic(){ if(A.ctx){ const t=A.ctx.currentTime; LIVE.forEach(v=>v.kill(t)); } active.clear(); sustained.clear(); sostHeld.clear(); pressed.clear(); KB.lit.clear(); KB.pl.clear(); KB.els.forEach(el=>el.classList.remove('on','pl')); SUS.sost=false; setSustain(false,'latch'); setSustain(false); if(typeof HELD!=='undefined') HELD.clear(); }
+function panic(){ if(A.ctx){ const t=A.ctx.currentTime; LIVE.forEach(v=>v.kill(t)); } active.clear(); sustained.clear(); sostHeld.clear(); pressed.clear(); KB.lit.clear(); KB.pl.clear(); KB.els.forEach(el=>el.classList.remove('on','pl')); SUS.sost=false; setSustain(false,'latch'); setSustain(false); if(typeof HELD!=='undefined') HELD.clear(); if(typeof wheelsHome==='function') wheelsHome(); }
 $('#susBtn').onclick=()=>{ ensureAudio(); setSustain(!SUS.latch,'latch'); lcd(`SUSTAIN ${SUS.latch?'ON':'OFF'}`); };
 
 /* ---------- controls ---------- */
@@ -2604,13 +2604,23 @@ function refreshInputs(evt){
   const before=M.inputs, list=[]; M.access.inputs.forEach(inp=>{ if(/midi through/i.test(inp.name)||inp.state==='disconnected') return; list.push(inp); });
   M.inputs=list; let outs=0; M.access.outputs.forEach(o=>{ if(!/midi through/i.test(o.name)) outs++; }); M.outputs=outs;
   list.forEach(inp=>{ inp.onmidimessage=e=>onMIDI(e,inp); });
-  let freed=0; before.forEach(inp=>{ if(list.some(i=>i.id===inp.id)) return; if(inp.state==='disconnected') inp.onmidimessage=null; freed+=releaseInput(inp); });
+  before.forEach(inp=>{ if(list.some(i=>i.id===inp.id)) return; if(inp.state==='disconnected') inp.onmidimessage=null; const n=releaseInput(inp); if(evt) goneToast(inp.name,n); });
   if(M.selected!=='all' && !list.find(i=>i.id===M.selected)) M.selected='all';
   if(evt && evt.port && evt.port.type==='input' && !/midi through/i.test(evt.port.name)){
-    if(evt.port.state==='connected' && evt.port.connection!=='open') toast(evt.port.name+' connected');
-    if(evt.port.state==='disconnected') toast(evt.port.name+(freed?' unplugged: released its notes':' disconnected'));
+    if(evt.port.state==='connected' && evt.port.connection!=='open'){ GONE.recent.delete(evt.port.name); toast(evt.port.name+' connected'); }
+    if(evt.port.state==='disconnected') goneToast(evt.port.name,0);
   }
   renderProfile(); onPrimaryChange();
+}
+/* one toast for everything that went in one go: Chrome may report the output port first, or two keyboards at once */
+const GONE={list:[],t:0,recent:new Map()};
+function goneToast(name,freed){
+  const g=GONE.list.find(x=>x.name===name), r=GONE.recent.get(name);
+  if(g){ g.freed+=freed; return; } if(r && performance.now()-r<3000 && !freed) return;
+  GONE.list.push({name,freed}); clearTimeout(GONE.t);
+  GONE.t=setTimeout(()=>{ const L=GONE.list; GONE.list=[]; if(!L.length) return; L.forEach(x=>GONE.recent.set(x.name,performance.now()));
+    const ns=L.map(x=>x.name), names=ns.length>1?ns.slice(0,-1).join(', ')+' and '+ns[ns.length-1]:ns[0];
+    toast(names+(L.some(x=>x.freed)?` unplugged: released ${L.length>1?'their':'its'} notes`:' disconnected')); },60);
 }
 /* what each controller is holding (keys and pads by input id), so a controller that goes away lets go of its keys, pedal and
    sostenuto: the notes fade with their normal release, lit keys go dark, a recording ends them at that moment. Notes held from
@@ -2623,7 +2633,10 @@ function releaseInput(inp){
   if(S){
     if(pedalOn(settingsFor(inp),S.ccs.get(64)) && SUS.pedal){ const keep=live.some(i=>pedalOn(settingsFor(i),ccOf(i,64))); if(!keep){ n++; setSustain(false); } }
     if((S.ccs.get(66)||0)>=64 && SUS.sost && !live.some(i=>(ccOf(i,66)||0)>=64)){ n++; setSostenuto(false); }
-    S.ccs.delete(64); S.ccs.delete(66); if(S.ped) S.ped.ph=[];  // replugging starts clean; Flip / Reversed stay saved per keyboard
+    /* a lost keyboard bending or with its mod wheel up: go back to what a plugged-in one holds, else to rest */
+    if(S.bv){ const o=live.map(i=>M.seen[i.id]).find(s=>s&&s.bv); n++; applyBend(o?o.bv:0); }
+    if(S.mv){ const o=live.map(i=>M.seen[i.id]).find(s=>s&&s.mv); n++; applyMod(o?o.mv:0); }
+    S.bv=0; S.mv=0; S.ccs.delete(64); S.ccs.delete(66); if(S.ped) S.ped.ph=[];  // replugging starts clean; Flip / Reversed stay saved per keyboard
   }
   if(M.pedalSrc && M.pedalSrc.inp.id===inp.id) M.pedalSrc=null;
   if(held) held.forEach((h,key)=>{
@@ -2631,9 +2644,18 @@ function releaseInput(inp){
     if(pressed.has(key)||active.has(key)) n++;
     noteOff(h.note,h.src); if(h.pad) padHit(h.note,0,false);
   });
-  if(n) lcd('UNPLUGGED · NOTES RELEASED');
+  if(n) lcd('UNPLUGGED');
   return n;
 }
+/* pitch bend and mod wheel: one value for the whole studio (the last wheel moved wins); each keyboard's own position is kept
+   in its seen record (bv, mv) so a lost keyboard's bend can be undone. All notes off and Reset all controllers send both home. */
+function applyBend(val){
+  if(A.ctx) A.bend.offset.setTargetAtTime(val/8192*200,A.ctx.currentTime,0.004);
+  $('#bendLed').className='led'+(Math.abs(val)>200?' sig':''); $('#bendVal').textContent=val?'Bend '+(val>0?'+':'')+(val/8192).toFixed(2):'Bend 0';
+  setWheel('wBend',(val+8192)/16383,Math.abs(val)>200);
+}
+function applyMod(val){ if(A.ctx) A.vibGain.gain.setTargetAtTime(val/127*35,A.ctx.currentTime,0.02); $('#modLed').className='led'+(val>4?' sig':''); setWheel('wMod',val/127,val>4); }
+function wheelsHome(){ applyBend(0); applyMod(0); for(const k in M.seen){ M.seen[k].bv=0; M.seen[k].mv=0; } }
 function onPrimaryChange(){
   const p=primaryInput(), k=p?devKey(p):null; if(k===M.lastPrimary) return; M.lastPrimary=k; if(!p) return;
   const ds=settingsFor(p), had=!!(ds.zones||ds.curve);
@@ -2714,10 +2736,7 @@ function onMIDI(e,inp){
   } else if(type===0xC0){
     S.program=true; const id=ORDER[a%ORDER.length]; setZone('keys',id,{announce:true}); log('Program',`ch ${ch}`,`${a+1} → ${INST.get(id).name}`,'cc');
   } else if(type===0xE0 && !aux){
-    S.bend=true; const val=((b<<7)|a)-8192, cents=val/8192*200;
-    if(A.ctx) A.bend.offset.setTargetAtTime(cents,A.ctx.currentTime,0.004);
-    $('#bendLed').className='led'+(Math.abs(val)>200?' sig':''); $('#bendVal').textContent='Bend '+(val>0?'+':'')+(val/8192).toFixed(2);
-    setWheel('wBend',(val+8192)/16383,Math.abs(val)>200); lcd(`BEND ${(val>0?'+':'')+(val/8192).toFixed(2)}`);
+    S.bend=true; const val=((b<<7)|a)-8192; S.bv=val; applyBend(val); lcd(`BEND ${(val>0?'+':'')+(val/8192).toFixed(2)}`);
     log('Pitch bend',`ch ${ch}`,(val>0?'+':'')+(val/8192).toFixed(2),'cc','bend');
   } else if(type===0xD0){ S.at=true; log('Aftertouch',`ch ${ch}`,String(a),'cc','at'); }
   else if(type===0xA0){ S.at=true; }
@@ -2861,13 +2880,12 @@ function pedal(inp,ds,S,val){
   setSustain(on); lcd(`SUSTAIN ${on?'ON':'OFF'}`);
 }
 function stdCC(kind,inp,ds,S,val){
-  const t=A.ctx?A.ctx.currentTime:0;
-  if(kind==='mod'){ lcd(`CC 1  ${val}`); if(A.ctx) A.vibGain.gain.setTargetAtTime(val/127*35,t,0.02); $('#modLed').className='led'+(val>4?' sig':''); setWheel('wMod',val/127,val>4); }
+  if(kind==='mod'){ lcd(`CC 1  ${val}`); S.mv=val; applyMod(val); }
   else if(kind==='volume'){ setVolume(Math.round(val/127*100)); lcd(`VOLUME ${Math.round(val/127*100)}%`); }
   else if(kind==='sustain') pedal(inp,ds,S,val);
   else if(kind==='sostenuto'){ setSostenuto(val>=64); lcd(`SOSTENUTO ${val>=64?'ON':'OFF'}`); }
   else if(kind==='panic') panic();
-  else if(kind==='reset'){ setSostenuto(false); setSustain(false); if(A.ctx) A.vibGain.gain.setTargetAtTime(0,t,0.02); $('#modLed').className='led'; setWheel('wMod',0,false); lcd('CONTROLLERS RESET'); }
+  else if(kind==='reset'){ setSostenuto(false); setSustain(false); S.bv=0; S.mv=0; wheelsHome(); lcd('CONTROLLERS RESET'); }
 }
 function handleCC(inp,S,ds,num,val,ch,aux){
   log('CC '+num,`ch ${ch}`,`${CC_NAMES[num]?CC_NAMES[num]+' ':''}${val}`,'cc','cc'+num);
