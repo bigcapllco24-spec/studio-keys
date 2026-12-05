@@ -2695,7 +2695,7 @@ function handleCC(inp,S,ds,num,val,ch,aux){
   if(map){
     if(/^(next|prev|loop|stop)$/.test(map)){ if(val>=64 && (prev||0)<64) doAction(map,inp); return; }
     if(map==='volume'){ setVolume(Math.round(val/127*100)); lcd(`VOLUME ${Math.round(val/127*100)}%`); return; }
-    if(map.startsWith('vol:')){ const id=map.slice(4); if(chCfg(id)){ chSet(id,'vol',val/127); lcd(`${chName(id).toUpperCase()} ${Math.round(val/127*100)}%`); } return; }
+    if(map.startsWith('vol:')){ const id=map.slice(4); if(chCfg(id)){ if(typeof undoHoldSettle==='function') undoHoldSettle(); /* one hardware move = one Undo step (UX-23) */ chSet(id,'vol',val/127); lcd(`${chName(id).toUpperCase()} ${Math.round(val/127*100)}%`); } return; }
     const i=+map.slice(2); let amt;
     const rel=ds.rel[num], cur=FX.slots[i].amount;
     if(rel){ const delta=rel==='rel64'?val-64:(val<64?val:val-128); amt=cur+delta*0.01; }
@@ -5823,14 +5823,27 @@ function undoGroup(fn){ const before=UNDO.last, wasBusy=UNDO.busy; UNDO.busy=tru
   if(!wasBusy&&before!==null){ UNDO.last=before; UNDO.t=0; undoNote(); } return r; }
 const snapState=()=>JSON.stringify({p:PROJ,bpm:CTRL.bpm});
 function undoNote(){
-  const j=snapState(); if(UNDO.last===null||UNDO.busy){ UNDO.last=j; return; } if(j===UNDO.last) return;
+  const j=snapState(); if(UNDO.last===null||UNDO.busy||UNDO.hold){ UNDO.last=j; return; } if(j===UNDO.last) return;
   const now=performance.now(), prev=UNDO.last; let pushed=false;
   if(now-UNDO.t>120||!UNDO.stack.length){ UNDO.stack.push(UNDO.last); if(UNDO.stack.length>120) UNDO.stack.shift(); pushed=true; UNDO.pushes=(UNDO.pushes||0)+1; }
   UNDO.t=now; UNDO.redo=[]; UNDO.last=j; undoButtons();
   if(typeof songChipNote==='function') songChipNote(prev,j,pushed); /* a newer change makes the Undo chip's label stale */
 }
+/* one fader, slider, knob or dial move is ONE Undo step (UX-23; before, a slow move made a step every 120 ms).
+   A mouse/touch drag holds the history from press to release; a hardware fader or keyboard nudges hold it until the control
+   rests for 0.5 s. The sound still follows live and autosave still runs: saves inside a hold only move UNDO.last, and the
+   release pushes the state from before the move once (nothing if it ended where it started). Undo/Redo close a hold first. */
+const UNDO_CTL='input[type=range],.dial,.fader[data-ch]';
+function undoHoldEnd(){ const h=UNDO.hold; if(!h) return; clearTimeout(h.t); UNDO.hold=null; if(UNDO.busy) return; UNDO.last=h.before; UNDO.t=0; undoNote(); UNDO.t=0; }
+function undoHoldStart(ptr){ if(UNDO.hold&&(ptr||UNDO.hold.ptr!==!!ptr)) undoHoldEnd(); if(!UNDO.hold&&UNDO.last!==null&&!UNDO.busy) UNDO.hold={before:UNDO.last,ptr:!!ptr,t:0}; return UNDO.hold; }
+function undoHoldSettle(ms){ if(UNDO.hold&&UNDO.hold.ptr) return; const h=undoHoldStart(false); if(!h) return; clearTimeout(h.t); h.t=setTimeout(undoHoldEnd,ms||500); }
+/* window + capture: runs before the controls' own handlers (fx.js, mixer.js, controller.js), so their first save is inside the hold */
+addEventListener('pointerdown',e=>{ if(UNDO.hold&&UNDO.hold.ptr) undoHoldEnd(); if(e.target.closest&&e.target.closest(UNDO_CTL)) undoHoldStart(true); },true);
+['pointerup','pointercancel','blur'].forEach(k=>addEventListener(k,e=>{ if(k==='blur'&&e.target!==window) return; if(UNDO.hold&&UNDO.hold.ptr) undoHoldEnd(); },true));
+addEventListener('input',e=>{ if(e.target&&e.target.type==='range') undoHoldSettle(); },true);
+addEventListener('keydown',e=>{ if(/^(Arrow|Page|Home|End)/.test(e.key)&&e.target.closest&&e.target.closest('.dial')) undoHoldSettle(); },true);
 /* a song was opened or a new one started: its history starts here (QA, 13 Nov: the first Undo went back to the song before) */
-function undoReset(){ UNDO.stack=[]; UNDO.redo=[]; UNDO.t=0; UNDO.busy=false; UNDO.leftSong=false; UNDO.last=snapState(); undoButtons(); if(typeof songChipHide==='function') songChipHide(); }
+function undoReset(){ if(UNDO.hold){ clearTimeout(UNDO.hold.t); UNDO.hold=null; } UNDO.stack=[]; UNDO.redo=[]; UNDO.t=0; UNDO.busy=false; UNDO.leftSong=false; UNDO.last=snapState(); undoButtons(); if(typeof songChipHide==='function') songChipHide(); }
 const _saveProject=saveProject;
 saveProject=function(){ if(typeof songSync==='function') songSync(); undoNote(); _saveProject(); };
 /* Undo of "Make it a song" also leaves Song mode (one 4-bar section would play once and stop); Redo goes back to Song.
@@ -5851,7 +5864,7 @@ function applyState(j){
   else if(!wasArr&&nowArr&&UNDO.leftSong&&!songOn()){ UNDO.leftSong=false; songMode('song',{force:true}); songChip('Song layout back · Song mode',{undo:false}); }
 }
 /* a Tap tempo still settling becomes its own step first, so Undo/Redo never lose it */
-const undoFlush=()=>{ if(typeof tempoFlush==='function') tempoFlush(); };
+const undoFlush=()=>{ undoHoldEnd(); if(typeof tempoFlush==='function') tempoFlush(); };
 function undo(){ undoFlush(); if(!UNDO.stack.length){ toast('Nothing to undo'); return false; } UNDO.redo.push(UNDO.last); applyState(UNDO.stack.pop()); return true; }
 function redo(){ undoFlush(); if(!UNDO.redo.length){ toast('Nothing to redo'); return false; } UNDO.stack.push(UNDO.last); applyState(UNDO.redo.pop()); return true; }
 function undoButtons(){ const u=$('#undoBtn'), r=$('#redoBtn'); if(u) u.disabled=!UNDO.stack.length; if(r) r.disabled=!UNDO.redo.length; }

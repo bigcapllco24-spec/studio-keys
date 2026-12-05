@@ -158,7 +158,7 @@ function handleCC(inp,S,ds,num,val,ch,aux){
   if(map){
     if(/^(next|prev|loop|stop)$/.test(map)){ if(val>=64 && (prev||0)<64) doAction(map,inp); return; }
     if(map==='volume'){ setVolume(Math.round(val/127*100)); lcd(`VOLUME ${Math.round(val/127*100)}%`); return; }
-    if(map.startsWith('vol:')){ const id=map.slice(4); if(chCfg(id)){ chSet(id,'vol',val/127); lcd(`${chName(id).toUpperCase()} ${Math.round(val/127*100)}%`); } return; }
+    if(map.startsWith('vol:')){ const id=map.slice(4); if(chCfg(id)){ if(typeof undoHoldSettle==='function') undoHoldSettle(); /* one hardware move = one Undo step (UX-23) */ chSet(id,'vol',val/127); lcd(`${chName(id).toUpperCase()} ${Math.round(val/127*100)}%`); } return; }
     const i=+map.slice(2); let amt;
     const rel=ds.rel[num], cur=FX.slots[i].amount;
     if(rel){ const delta=rel==='rel64'?val-64:(val<64?val:val-128); amt=cur+delta*0.01; }
