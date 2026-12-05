@@ -1,7 +1,10 @@
 # Studio Keys board (mirror of Studio Keys HQ)
-Last updated: 5 Dec 2026, 10:00 IST (Sat 09:13 IST check-in). Claude has read-only GitHub access since 28 Nov: nothing can be pushed (no test links, no releases) until the owner gives write access.
+Last updated: 5 Dec 2026, 17:45 IST (Sat 17:13 IST check-in). GitHub write access is back (5 Dec): saved work restored and pushed.
 
 ## Awaiting build OK (owner tries the test link, in HQ)
+- AI-15 · assistant-dev · S · Bug (QA 28 Nov, qa-2026-11-28-1/-2): 'half time' is a drum feel (no dubstep switch); faster/slower hats step one at a time. Round 1. https://studio-keys.bigcapllco24.workers.dev/p/preview-ai-15/ · head 73b928b · BUILT ON preview-ai-14 (approving AI-15 ships AI-14 and AI-9) · tester READY on re-check 3 (`AI-15-test.md`; 50/50 wordings vs main 9/50); restored 5 Dec 17:13, check OK 123. RELEASE DEPLOYS THE WORKER (2 prompt lines).
+- UX-22 · studio-ux-dev · S · Bug (QA 5 Dec, qa-2026-12-05-1): unplugging a MIDI keyboard releases its notes, pedal, sostenuto, pitch bend and mod wheel. Round 1. https://studio-keys.bigcapllco24.workers.dev/p/preview-ux-22/ · head 809ede1 · BUILT ON preview-ux-15 (approving UX-22 ships UX-15) · tester READY + fix 1 (`UX-22-test.md`, `UX-22-fix1.md`); check OK 89. No Worker change.
+- UX-23 · studio-ux-dev · S · Bug (QA 5 Dec, qa-2026-12-05-2): one fader/slider/knob/dial move = one Undo step (16 → 1); Ctrl+Z with a focused slider; added Pan shows. Round 1. https://studio-keys.bigcapllco24.workers.dev/p/preview-ux-23/ · head c7d50d4 · tester READY + fix 1 (`UX-23-test.md`, `UX-23-fix1.md`); check OK 97. No Worker change. Merge notes in `UX-23-build.md` (midi.js CC vol: line vs UX-15; smoke.mjs end blocks vs UX-20).
 - AI-14 · assistant-dev · M · Bug (QA 22 Nov): Basic-mode song words (bring the bass in at a section, mute the voice note, section-named mix comments say whole song, make the (second) drop bigger, pan/width words, breakdown placement, short song, set the key to, muddy skips muted parts and never lowers a low cut). Round 1. https://studio-keys.bigcapllco24.workers.dev/p/preview-ai-14/ · head fb765f7 · BUILT ON preview-ai-9 (approving AI-14 ships AI-9) · tester READY on re-check 3 after fixes 1-3 (`AI-14-retest3.md`; 105/107 own wordings vs main 20/107). RELEASE DEPLOYS THE WORKER (AI-9 lines + 2 AI-14 lines; Llama checked). Bugs qa-2026-11-22-1,2,3,4,6,7,8 testing.
 - UX-20 · studio-ux-dev · S · Bug (QA-2): Ctrl+D/Ctrl+V past the loop end one Undo on any computer; also multi-track duplicate/delete, voice note into an empty song, Turn into notes. Round 1. https://studio-keys.bigcapllco24.workers.dev/p/preview-ux-20/ · head 6e1b080 · tester READY (`UX-20-test.md`). No Worker change.
 - UX-21 · studio-ux-dev · S · Bug (QA-2): a relaxed double-click on a Song-view part opens its editor (was: part switched off). Round 1. https://studio-keys.bigcapllco24.workers.dev/p/preview-ux-21/ · head fdcc990 · tester READY (`UX-21-test.md`). No Worker change.
@@ -20,9 +23,6 @@ Last updated: 5 Dec 2026, 10:00 IST (Sat 09:13 IST check-in). Claude has read-on
 - UX-11 · drum-sound mute/solo (since 15 Nov).
 
 ## In build
-- AI-15 · assistant-dev · S · Bug (QA 28 Nov): 'half time' turns the song into dubstep; 'faster hats' makes hats slower. Built on preview-ai-14; tester READY; re-checked 5 Dec (check 123 OK). Not pushed (read-only GitHub); saved as claude/handover/preview-ai-15.patch in the claude.ai project.
-- UX-22 · studio-ux-dev · S · Bug (QA 5 Dec, qa-2026-12-05-1): unplugging a MIDI keyboard leaves notes and sustain stuck. Build on preview-ux-15. Queued until GitHub write access.
-- UX-23 · studio-ux-dev · S · Bug (QA 5 Dec, qa-2026-12-05-2): a slow fader/knob move = 15-21 Undo steps (edit.js 120 ms grouping). Queued until GitHub write access.
 - QA-2 · qa-tester · S · smoke test steady under load (state waits, protocolTimeout, Chrome always closed, check.sh cleans up). Done on preview-qa-2 (a7bd0b2): merge it with the next approved release (test-only; merges cleanly with AI-9/AI-14/UX-19/UX-20/UX-21).
 
 ## Next (needs design)
