@@ -84,7 +84,7 @@ function releaseInput(inp){
     if(pressed.has(key)||active.has(key)) n++;
     noteOff(h.note,h.src); if(h.pad) padHit(h.note,0,false);
   });
-  if(n) lcd('CONTROLLER UNPLUGGED · NOTES RELEASED');
+  if(n) lcd('UNPLUGGED · NOTES RELEASED');
   return n;
 }
 function onPrimaryChange(){

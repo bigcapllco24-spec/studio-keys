@@ -417,6 +417,21 @@ try {
     toastAct('x', 'Go', () => {}); toast('plain'); await new Promise(r => setTimeout(r, 30)); R.act = $('#toast').classList.contains('act');
     attachAccess({ inputs: new Map(), outputs: new Map(), onstatechange: null }); return R; });
   ok('controller: a normal pedal tapped on chords never flips or asks; It\'s fine keeps the pedal as it is and stops asking; plain toasts don\'t catch clicks', /^false,false,false,[1-9]/.test(pk.tap) && pk.asked && pk.fine && !pk.again && !pk.act, JSON.stringify(pk));
+  // UX-22 (QA, 5 Dec): unplugging a keyboard (a real 'disconnected' statechange) lets go of its held chord and its pedal; a computer key after the unplug doesn't ring on; a second keyboard still plugged in keeps its note
+  const up = await E(async () => { const W = ms => new Promise(r => setTimeout(r, ms)); ensureAudio(); panic(); const z0 = zoneInst('keys').id; setZone('keys', 'pad'); const R = {};
+    const rms = async () => { let m = -200; for (let i = 0; i < 4; i++) { const a = new Float32Array(A.analyser.fftSize); A.analyser.getFloatTimeDomainData(a); let q = 0; for (const x of a) q += x * x; m = Math.max(m, 10 * Math.log10(q / a.length + 1e-20)); await W(30); } return Math.round(m); };
+    const mk = (id, name) => ({ id, name, manufacturer: 'Smoke', type: 'input', state: 'connected', connection: 'open', onmidimessage: null });
+    const ins = [mk('ua', 'Smoke Unplug 49'), mk('ub', 'Smoke Stays 61')], acc = { inputs: new Map(ins.map(i => [i.id, i])), outputs: new Map(), onstatechange: null };
+    const send = (i, d) => ins[i].onmidimessage({ data: new Uint8Array(d), timeStamp: performance.now() }), unplug = i => { const port = ins[i]; acc.inputs.delete(port.id); port.state = 'disconnected'; port.connection = 'closed'; acc.onstatechange({ port }); };
+    attachAccess(acc); M.selected = 'all';
+    const replug = i => { const port = ins[i]; port.state = 'connected'; port.connection = 'open'; acc.inputs.set(port.id, port); acc.onstatechange({ port }); };
+    send(0, [0xB0, 64, 127]); for (const n of [57, 60, 64]) send(0, [0x90, n, 100]); await W(900); R.held = await rms();
+    unplug(0); R.toast = $('#toast').textContent; await W(1000); R.after = await rms(); R.pedal = sustainOn || SUS.pedal; R.left = active.size + sustained.size + pressed.size;
+    noteOn(71, 100, 'kb'); await W(100); noteOff(71, 'kb'); R.kbRings = sustained.size + active.size;
+    replug(0); send(0, [0x90, 60, 100]); send(1, [0x90, 67, 100]); unplug(0);
+    R.keys = [...active.keys()].join(); R.lit = [...KB.lit].filter(([, v]) => v > 0).map(([k]) => k).join(); R.inputs = M.inputs.map(i => i.id).join();
+    panic(); attachAccess({ inputs: new Map(), outputs: new Map(), onstatechange: null }); setZone('keys', z0); return R; });
+  ok('controller: unplugging a keyboard releases its held chord and pedal (fades within a second), keeps the other keyboard\'s note, a computer key after it doesn\'t ring on', up.keys === 'm1:67' && up.lit === '67' && !up.pedal && !up.left && up.inputs === 'ub' && !up.kbRings && up.held - up.after >= 12 && /unplugged: released its notes/.test(up.toast), JSON.stringify(up));
 } catch (e) { ok('test run', false, e.message); }
 ok('no page errors', !errs.length, errs.slice(0, 3).join(' | '));
 await b.close();
