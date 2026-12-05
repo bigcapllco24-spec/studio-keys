@@ -4384,7 +4384,7 @@ const fxLog=(d,v)=>Math.round(d.min*Math.pow(d.max/d.min,v/1000));
 const fxPos=(d,x)=>d.log?Math.round(1000*Math.log(x/d.min)/Math.log(d.max/d.min)):Math.round((x-d.min)/(d.max-d.min)*1000);
 const fxShow=(k,x)=>{ const d=TFX_DEF[k]; if(d.unit==='Hz') return x>=1000?(x/1000).toFixed(1)+' kHz':x+' Hz'; if(k==='pan') return x===0?'Centre':(x<0?'L ':'R ')+Math.round(Math.abs(x)*100); return Math.round(x*100)+'%'; };
 function fxPanel(t){
-  const fx=t.fx||{}, on=TFX_ORDER.filter(k=>fx[k]!=null&&!(k==='lp'&&fx[k]>=20000)&&fx[k]!==0||(k==='pan'&&fx.pan));
+  const fx=t.fx||{}, on=TFX_ORDER.filter(k=>fx[k]!=null&&!(k==='lp'&&fx[k]>=20000)&&(fx[k]!==0||k==='pan')); /* Pan shows once added, also at Centre (UX-23) */
   const rows=on.map(k=>{ const d=TFX_DEF[k], x=fx[k]; return `<div class="fxrow"><span class="fxn" title="${esc(d.hint)}">${d.name}</span><input type="range" min="0" max="1000" value="${fxPos(d,x)}" data-tfxk="${t.id}:${k}" aria-label="${d.name} for ${esc(t.name)}"><span class="fxv" data-tfxv="${t.id}:${k}">${fxShow(k,x)}</span><button class="lk" type="button" data-tfxrm="${t.id}:${k}" title="Remove ${d.name}">✕</button></div>`; }).join('');
   const add=TFX_ORDER.filter(k=>!on.includes(k)).map(k=>`<option value="${k}">${TFX_DEF[k].name}</option>`).join('');
   return `<div class="tfx" data-fxfor="${t.id}"><div class="tfx-eq"><b>EQ</b>${dialHTML('eq:'+t.id+':lo','Low')}${dialHTML('eq:'+t.id+':mid','Mid')}${dialHTML('eq:'+t.id+':hi','High')}</div>
@@ -5869,7 +5869,8 @@ function undo(){ undoFlush(); if(!UNDO.stack.length){ toast('Nothing to undo'); 
 function redo(){ undoFlush(); if(!UNDO.redo.length){ toast('Nothing to redo'); return false; } UNDO.stack.push(UNDO.last); applyState(UNDO.redo.pop()); return true; }
 function undoButtons(){ const u=$('#undoBtn'), r=$('#redoBtn'); if(u) u.disabled=!UNDO.stack.length; if(r) r.disabled=!UNDO.redo.length; }
 $('#undoBtn').onclick=undo; $('#redoBtn').onclick=redo;
-document.addEventListener('keydown',e=>{ const tg=e.target; if(tg&&/INPUT|SELECT|TEXTAREA/.test(tg.tagName)) return; if(!(e.ctrlKey||e.metaKey)) return; const k=e.key.toLowerCase();
+/* Ctrl/Cmd+Z, Ctrl+Shift+Z and Ctrl/Cmd+Y work while a slider still has focus after a drag; text boxes keep their own undo (UX-23) */
+document.addEventListener('keydown',e=>{ const tg=e.target; if(tg&&(/SELECT|TEXTAREA/.test(tg.tagName)||(tg.tagName==='INPUT'&&tg.type!=='range'))) return; if(!(e.ctrlKey||e.metaKey)) return; const k=e.key.toLowerCase();
   if(k==='z'&&!e.shiftKey){ e.preventDefault(); undo(); } else if((k==='z'&&e.shiftKey)||k==='y'){ e.preventDefault(); redo(); } });
 UNDO.last=snapState(); undoButtons();
 ACT.undo=()=>undo()?'Undid the last change':null;

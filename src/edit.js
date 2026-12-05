@@ -55,7 +55,8 @@ function undo(){ undoFlush(); if(!UNDO.stack.length){ toast('Nothing to undo'); 
 function redo(){ undoFlush(); if(!UNDO.redo.length){ toast('Nothing to redo'); return false; } UNDO.stack.push(UNDO.last); applyState(UNDO.redo.pop()); return true; }
 function undoButtons(){ const u=$('#undoBtn'), r=$('#redoBtn'); if(u) u.disabled=!UNDO.stack.length; if(r) r.disabled=!UNDO.redo.length; }
 $('#undoBtn').onclick=undo; $('#redoBtn').onclick=redo;
-document.addEventListener('keydown',e=>{ const tg=e.target; if(tg&&/INPUT|SELECT|TEXTAREA/.test(tg.tagName)) return; if(!(e.ctrlKey||e.metaKey)) return; const k=e.key.toLowerCase();
+/* Ctrl/Cmd+Z, Ctrl+Shift+Z and Ctrl/Cmd+Y work while a slider still has focus after a drag; text boxes keep their own undo (UX-23) */
+document.addEventListener('keydown',e=>{ const tg=e.target; if(tg&&(/SELECT|TEXTAREA/.test(tg.tagName)||(tg.tagName==='INPUT'&&tg.type!=='range'))) return; if(!(e.ctrlKey||e.metaKey)) return; const k=e.key.toLowerCase();
   if(k==='z'&&!e.shiftKey){ e.preventDefault(); undo(); } else if((k==='z'&&e.shiftKey)||k==='y'){ e.preventDefault(); redo(); } });
 UNDO.last=snapState(); undoButtons();
 ACT.undo=()=>undo()?'Undid the last change':null;

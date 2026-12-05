@@ -443,6 +443,12 @@ try {
   const fdCC = await fdUndo(fdVol, async () => { for (let i = 0; i < 20; i++) { await E(v => handleCC({ name: 'Smoke' }, __fdS, __fdD, 20, v, 1), 100 - i * 4); await W(100); } await W(800); });
   for (let k = 0; k < 7; k++) { const r = await fdBox(`.tvol[data-vol="${fdBass}"]`); await fdDrag(r.x + r.w * (k % 2 ? 0.2 : 0.8), r.y + r.h / 2, r.x + r.w * (k % 2 ? 0.8 : 0.2), r.y + r.h / 2, 1000, 7); }
   const fdBack = await E(n => { const c = () => PROJ.tracks.find(t => t.role === 'chords').events.length; let i = 0; while (i < 40 && c() === n && UNDO.stack.length) { undo(); i++; } return { presses: i, ok: c() === n + 1 }; }, fdNote);
+  // UX-23 fix 1: a real Ctrl+Z right after dragging a slider (focus still on it) undoes the drag; Pan added from the FX menu shows its slider at Centre
+  const fdK = await (async () => { const v0 = await fdVol(), r = await fdBox(`.tvol[data-vol="${fdBass}"]`); await fdDrag(r.x + r.w * 0.3, r.y + r.h / 2, r.x + r.w * 0.9, r.y + r.h / 2, 600, 6); const v1 = await fdVol();
+    const focus = await E(() => document.activeElement && document.activeElement.classList.contains('tvol')); await p.keyboard.down('Control'); await p.keyboard.press('z'); await p.keyboard.up('Control'); await W(150);
+    const pan = await E(id => { const t = PROJ.tracks.find(x => x.id === id); if (t.fx) delete t.fx.pan; FXOPEN.add(id); renderTracks(); const sel = document.querySelector(`[data-tfxadd="${id}"]`); sel.value = 'pan'; sel.dispatchEvent(new Event('change', { bubbles: true })); return !!document.querySelector(`[data-tfxk="${id}:pan"]`); }, fdBass);
+    return { focus, moved: v0 !== v1, back: (await fdVol()) === v0, pan }; })();
+  ok('Ctrl+Z with the slider still focused undoes the drag; added Pan shows its slider', fdK.focus && fdK.moved && fdK.back && fdK.pan, JSON.stringify(fdK));
   const fdOk = o => o.steps === 1 && o.moved && o.back && o.redo;
   ok('a slow 2.5 s track volume drag is 1 Undo step back to the start (Redo puts it back)', fdOk(fdTrack), JSON.stringify(fdTrack));
   ok('a slow Mixer EQ dial drag is 1 Undo step', fdOk(fdEq), JSON.stringify(fdEq));
