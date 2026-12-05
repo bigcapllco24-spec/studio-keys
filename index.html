@@ -2452,7 +2452,7 @@ function freeHeld(){ if(!A.ctx){ sustained.clear(); return; } const t=A.ctx.curr
 function susUI(){ const on=sustainOn||SUS.sost; $('#susLed').className='led'+(on?' amber':''); const b=$('#susBtn'); if(b){ b.setAttribute('aria-pressed',String(SUS.latch)); b.classList.toggle('on',on); } }
 function setSustain(on,from){ if(from==='latch') SUS.latch=!!on; else SUS.pedal=!!on; sustainOn=SUS.pedal||SUS.latch; susUI(); if(!sustainOn) freeHeld(); }
 function setSostenuto(on){ on=!!on; if(on===SUS.sost) return; SUS.sost=on; sostHeld.clear(); if(on) active.forEach(v=>{ if(!v.oneShot) sostHeld.add(v); }); else freeHeld(); susUI(); }
-function panic(){ if(A.ctx){ const t=A.ctx.currentTime; LIVE.forEach(v=>v.kill(t)); } active.clear(); sustained.clear(); sostHeld.clear(); pressed.clear(); KB.lit.clear(); KB.pl.clear(); KB.els.forEach(el=>el.classList.remove('on','pl')); SUS.sost=false; setSustain(false,'latch'); setSustain(false); }
+function panic(){ if(A.ctx){ const t=A.ctx.currentTime; LIVE.forEach(v=>v.kill(t)); } active.clear(); sustained.clear(); sostHeld.clear(); pressed.clear(); KB.lit.clear(); KB.pl.clear(); KB.els.forEach(el=>el.classList.remove('on','pl')); SUS.sost=false; setSustain(false,'latch'); setSustain(false); if(typeof HELD!=='undefined') HELD.clear(); }
 $('#susBtn').onclick=()=>{ ensureAudio(); setSustain(!SUS.latch,'latch'); lcd(`SUSTAIN ${SUS.latch?'ON':'OFF'}`); };
 
 /* ---------- controls ---------- */
@@ -2600,15 +2600,39 @@ function attachAccess(acc){
   M.access=acc; M.state='ready'; acc.onstatechange=e=>refreshInputs(e); refreshInputs();
 }
 function refreshInputs(evt){
-  const list=[]; M.access.inputs.forEach(inp=>{ if(/midi through/i.test(inp.name)) return; list.push(inp); });
+  /* a port the browser still lists as 'disconnected' (unplugged, cable or Bluetooth dropout) counts as gone */
+  const before=M.inputs, list=[]; M.access.inputs.forEach(inp=>{ if(/midi through/i.test(inp.name)||inp.state==='disconnected') return; list.push(inp); });
   M.inputs=list; let outs=0; M.access.outputs.forEach(o=>{ if(!/midi through/i.test(o.name)) outs++; }); M.outputs=outs;
   list.forEach(inp=>{ inp.onmidimessage=e=>onMIDI(e,inp); });
+  let freed=0; before.forEach(inp=>{ if(list.some(i=>i.id===inp.id)) return; if(inp.state==='disconnected') inp.onmidimessage=null; freed+=releaseInput(inp); });
   if(M.selected!=='all' && !list.find(i=>i.id===M.selected)) M.selected='all';
   if(evt && evt.port && evt.port.type==='input' && !/midi through/i.test(evt.port.name)){
     if(evt.port.state==='connected' && evt.port.connection!=='open') toast(evt.port.name+' connected');
-    if(evt.port.state==='disconnected') toast(evt.port.name+' disconnected');
+    if(evt.port.state==='disconnected') toast(evt.port.name+(freed?' unplugged: released its notes':' disconnected'));
   }
   renderProfile(); onPrimaryChange();
+}
+/* what each controller is holding (keys and pads by input id), so a controller that goes away lets go of its keys, pedal and
+   sostenuto: the notes fade with their normal release, lit keys go dark, a recording ends them at that moment. Notes held from
+   another controller, the computer keys or the on-screen piano keep ringing unless only the lost pedal was holding them. */
+const HELD=new Map();
+const heldOf=id=>{ let h=HELD.get(id); if(!h) HELD.set(id,h=new Map()); return h; };
+const ccOf=(i,n)=>{ const s=M.seen[i.id]; return s?s.ccs.get(n):undefined; };
+function releaseInput(inp){
+  const held=HELD.get(inp.id), S=M.seen[inp.id], live=M.inputs.filter(i=>i.id!==inp.id); let n=0; HELD.delete(inp.id);
+  if(S){
+    if(pedalOn(settingsFor(inp),S.ccs.get(64)) && SUS.pedal){ const keep=live.some(i=>pedalOn(settingsFor(i),ccOf(i,64))); if(!keep){ n++; setSustain(false); } }
+    if((S.ccs.get(66)||0)>=64 && SUS.sost && !live.some(i=>(ccOf(i,66)||0)>=64)){ n++; setSostenuto(false); }
+    S.ccs.delete(64); S.ccs.delete(66); if(S.ped) S.ped.ph=[];  // replugging starts clean; Flip / Reversed stay saved per keyboard
+  }
+  if(M.pedalSrc && M.pedalSrc.inp.id===inp.id) M.pedalSrc=null;
+  if(held) held.forEach((h,key)=>{
+    if(live.some(i=>{ const o=HELD.get(i.id); return o&&o.has(key); })) return;  // the same key is held on a controller still plugged in
+    if(pressed.has(key)||active.has(key)) n++;
+    noteOff(h.note,h.src); if(h.pad) padHit(h.note,0,false);
+  });
+  if(n) lcd('CONTROLLER UNPLUGGED · NOTES RELEASED');
+  return n;
 }
 function onPrimaryChange(){
   const p=primaryInput(), k=p?devKey(p):null; if(k===M.lastPrimary) return; M.lastPrimary=k; if(!p) return;
@@ -2680,7 +2704,9 @@ function onMIDI(e,inp){
     noteEv(true);
     if(isPad){ padHit(a,b,true); noteOn(a,b,'m'+ch,{zone:'pads',pitch:padPitch(a)}); }
     else { expandRange(a); noteOn(a,b,'m'+ch,{zone:'keys'}); }
+    heldOf(inp.id).set('m'+ch+':'+a,{note:a,src:'m'+ch,pad:isPad});
   } else if(type===0x80||type===0x90){
+    const hh=HELD.get(inp.id); if(hh) hh.delete('m'+ch+':'+a);
     if(ds.notes[ch+':'+a]||aux) return;
     noteOff(a,'m'+ch); log('Note Off',`ch ${ch}`,noteName(a),'off'); if(isPad) padHit(a,0,false); noteEv(false);
   } else if(type===0xB0){
