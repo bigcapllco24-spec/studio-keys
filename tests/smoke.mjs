@@ -30,7 +30,10 @@ try {
   const f = await E(() => { runActions([{ type: 'vibe', ref: 'Stephan Bodzin' }, { type: 'add_drums', ref: 'Stephan Bodzin' }, { type: 'add_bass' }, { type: 'add_chords' }, { type: 'add_melody' }]); return PROJ.tracks.map(t => t.role + ':' + t.inst + ':' + t.events.length).join(' '); });
   ok('track like Stephan Bodzin (drums, bass, chords, melody)', /bass:rollbass:\d+/.test(f) && /chords:darkpad/.test(f) && /melody:mhpluck/.test(f), f);
   // 3. editor: open, select all, duplicate, undo
-  const ed = await E(() => { const t = PROJ.tracks.find(t => t.role === 'chords'); openEditor(t.id); const n0 = t.events.length; ED.sel = new Set(t.events.slice(0, 3)); edCopy(); edPaste(); const n1 = t.events.length; return { n0, n1, open: !$('#editor').hidden }; });
+  const ed = await E(() => { const t = PROJ.tracks.find(t => t.role === 'chords'); openEditor(t.id); const n0 = t.events.length;
+    // UX-24: a paste leaves out notes already there, so copy 3 notes of a chord whose paste spot is empty (the check itself is unchanged)
+    const pick = [...new Set(t.events.map(e => e.b))].map(b => t.events.filter(e => e.b === b).slice(0, 3)).filter(g => g.length === 3).find(g => { ED.sel = new Set(g); edCopy(); const at = edPasteAt(t, ED.clip, edWhere()); return ED.clip.notes.every(x => !edHas(t, { n: x.n, b: at + x.b })); }) || t.events.slice(0, 3);
+    ED.sel = new Set(pick); edCopy(); edPaste(); const n1 = t.events.length; return { n0, n1, open: !$('#editor').hidden }; });
   await W(300); const un = await E(() => { undo(); return PROJ.tracks.find(t => t.role === 'chords').events.length; });
   ok('note editor copy/paste and undo', ed.open && ed.n1 === ed.n0 + 3 && un === ed.n0, `${ed.n0}→${ed.n1}→${un}`);
   // 3a. velocity lane fits in the editor box; dragging a selected bar moves all selected notes in one undo step (UX-2)
@@ -476,6 +479,15 @@ try {
     key('v', C); await W(200); key('z', C); await W(200); back(); key('Z', { ctrlKey: true, shiftKey: true }); await W(200); back(); const n1 = edTrack().events.length; key('v', C);
     const r = { nA, redone: n1, n: edTrack().events.length, stacked: stacked(edTrack().events) }; closeEditor(); songMode('loop'); return r; });
   ok('paste: Ctrl+V, Ctrl+Z, Ctrl+Shift+Z, Ctrl+V stacks no hidden copy (pattern A → B)', pr.redone === pr.nA && pr.stacked === 0 && (pr.n === pr.nA || pr.n === 2 * pr.nA), JSON.stringify(pr));
+  // UX-24 fix 3 (QA, 6 Dec): paste A into B, change one note, Ctrl+V again: no hidden doubles in B
+  const ptw = await E(async () => { const W = ms => new Promise(r => setTimeout(r, ms)), key = (k, o = {}) => { edFocus(); $('#edCanvas').dispatchEvent(new KeyboardEvent('keydown', Object.assign({ key: k, bubbles: true }, o))); }, C = { ctrlKey: true };
+    const stacked = ev => { const s = new Set(); let d = 0; ev.forEach(e => { const k = e.b + ':' + e.n; s.has(k) ? d++ : s.add(k); }); return d; };
+    await newSong('Smoke paste tweak'); ASSIST.voice = false; runActions([{ type: 'add_drums', style: 'house', seed: 5330 }, { type: 'add_melody', seed: 5331 }]); loopStop(); songTemplate('club'); await W(300);
+    const s = songFind('drop'), mid = PROJ.tracks.find(t => t.role === 'melody').id; songSelect(s.id); openEditor(mid, { sid: s.id }); await W(200); document.querySelector('#edPat [data-pat="+"]').click(); const Lb = ED.pat;
+    document.querySelector('#edPat [data-pat="A"]').click(); key('a', C); key('c', C); document.querySelector(`#edPat [data-pat="${Lb}"]`).click();
+    key('v', C); const n1 = edTrack().events.length; await W(200); ED.sel = new Set([edTrack().events[2]]); key('ArrowUp'); await W(200); key('v', C);
+    const r = { n1, n: edTrack().events.length, stacked: stacked(edTrack().events) }; closeEditor(); songMode('loop'); return r; });
+  ok('paste: A → B, change one note, Ctrl+V again leaves no hidden doubles in B', ptw.n1 > 0 && ptw.n > ptw.n1 && ptw.stacked === 0, JSON.stringify(ptw));
 } catch (e) { ok('test run', false, e.message); }
 ok('no page errors', !errs.length, errs.slice(0, 3).join(' | '));
 await b.close();
