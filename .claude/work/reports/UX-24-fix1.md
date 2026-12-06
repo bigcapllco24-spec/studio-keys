@@ -1,0 +1,8 @@
+# UX-24 fix 1 (studio-ux-dev) · 6 Dec 2026 · preview-ux-24 head d72d59d · check.sh CHECK OK (98 smoke)
+1. Undo no longer changes where the next Ctrl+V lands: copy origin fixed; each paste remembers part/pattern/position/notes; "right after the last paste" only while all those notes are still in the open part+pattern; otherwise origin rule (other part/pattern: same bar+beat; after cut: back in place; same part: right after copied range). Undo/Redo/Delete break the chain.
+2. A paste grows the loop only if at least one note starts inside the doubled length, at most once; else nothing pasted + toast "No room: those notes would start after the end of the song. Make the song longer first." Ctrl+V and Ctrl+D.
+3. Quantize wrap tries beat 0, then last grid step; if the same pitch is at both, the note is removed (no stacked duplicate).
+4. Skipped keys say why, max once a second: "That would go past the end of the loop", "That's the highest/lowest note".
+Files: src/daw.js +23/-13 (edPasteAt, edWarn); tests/smoke.mjs +11 (2 checks); index.html rebuilt.
+Before → after: Song A → B paste/Undo/paste ×3: 0-15 / 16-31 (8 bars) / 0 notes → 0-15 ×3 at 4 bars. Bar 2 → chords paste/Undo/paste: 4-7, 8-11 → 4-7, 4-7 (no Undo: 4-7 then 8-11 still). Cut/paste/Undo/paste: 0-1.5, 3-4.5 → 0-1.5 ×2. Copy bar 8 into 2-bar loop: doubled, 0 notes → stays 2 bars + toast. Ctrl+D at loop end 4→8→4 one Undo (UX-20 holds, CPU x4 smoke passes). Kicks 0/15/15.75 at 1/4: 0,15,15 → 0,15. Arrows at limits: 1 toast each.
+Left: deleting one note of the last paste ends the chain (next Ctrl+V uses the origin rule). No Worker change; approving UX-24 also ships UX-20.
