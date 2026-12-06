@@ -186,14 +186,19 @@ function drawEditor(){
 }
 function previewNote(t,n){ const c=ensureAudio(); if(!c) return; const I=INST.get(t.inst); if(!I) return; try{ const v=I.play(c,trackStrip(t).inp,n,0.8,c.currentTime); if(v&&!v.oneShot) v.release(c.currentTime+0.25); }catch(e){} }
 function edCopy(){ const t=edTrack(); if(!t||!ED.sel.size) return false; const ev=[...ED.sel], b0=Math.min(...ev.map(e=>e.b)), end=Math.max(...ev.map(e=>e.b+e.d));
-  ED.clip={tid:t.id,notes:ev.map(e=>({b:e.b-b0,d:e.d,n:e.n,v:e.v})),span:Math.max(ED.grid,Math.ceil((end-b0)/1-1e-6)*1),at:b0}; return true; }
+  ED.clip={tid:t.id,from:edWhere(),notes:ev.map(e=>({b:e.b-b0,d:e.d,n:e.n,v:e.v})),span:Math.max(ED.grid,Math.ceil((end-b0)/1-1e-6)*1),at:b0}; return true; }
+/* which part and pattern the editor shows: pattern B of the bass is not the bass's A, nor the chords' B (UX-24) */
+function edWhere(){ return ED.tid+'|'+(ED.pat||'A'); }
 /* a paste past the end doubles the loop first; the longer loop and the pasted notes are ONE Undo step (UX-7), on any computer:
    undoGroup holds both saves together, so the time setBars spends redrawing the tracks can't split them (UX-20: 2 Undos at CPU x4) */
-function edPaste(at){ const t=edTrack(); if(!t||!ED.clip) return; let L=PROJ.bars*4; const base=at!=null?at:ED.clip.at+ED.clip.span;
+/* where Ctrl+V lands (UX-24): in another part or pattern, at the same bar and beat the notes were copied from (like Ableton), so a pattern
+   pasted into an empty one never grows the song; after Ctrl+X, back where they were cut; a copy in its own part and pattern goes right after
+   the copied range, and every paste moves the clipboard there, so Ctrl+V again or Ctrl+D keeps laying copies end to end */
+function edPaste(at){ const t=edTrack(); if(!t||!ED.clip) return; let L=PROJ.bars*4; const C=ED.clip, here=edWhere(); const base=at!=null?at:(C.cut||C.from!==here)?C.at:C.at+C.span;
   if(base>=L&&PROJ.bars>=16){ toast('The song is already 16 bars long. Move the playhead or select less.'); return; }
   undoGroup(()=>{
     if(base>=L){ toast('No room after the end of the song, so I doubled its length first'); const oldL=L; setBars(PROJ.bars*2); L=PROJ.bars*4; t.events=t.events.filter(e=>e.b<oldL); }
-    ED.clip.at=base; const add=ED.clip.notes.map(x=>({b:base+x.b,d:x.d,n:x.n,v:x.v})).filter(e=>e.b<L); t.events.push(...add); ED.sel=new Set(add); edChanged(); }); }
+    C.at=base; C.from=here; C.cut=false; const add=ED.clip.notes.map(x=>({b:base+x.b,d:x.d,n:x.n,v:x.v})).filter(e=>e.b<L); t.events.push(...add); ED.sel=new Set(add); edChanged(); }); }
 (function(){
   const cv=$('#edCanvas');
   const pos=e=>{ const r=cv.getBoundingClientRect(); return {x:e.clientX-r.left,y:e.clientY-r.top}; };
@@ -262,7 +267,7 @@ function edPaste(at){ const t=edTrack(); if(!t||!ED.clip) return; let L=PROJ.bar
     if(e.key===' '&&!mod_&&tg===cv){ e.preventDefault(); if(!e.repeat){ ensureAudio(); if(TR.running) loopStop(); else loopPlay(); } return; } /* the editor has the keyboard: Space plays or stops, as in the song area */
     if(mod_&&k==='a'){ ED.sel=new Set(t.events); drawEditor(); e.preventDefault(); return; }
     if(mod_&&k==='c'){ if(edCopy()){ toast(`Copied ${ED.sel.size} note${ED.sel.size>1?'s':''}`); e.preventDefault(); } return; }
-    if(mod_&&k==='x'){ if(edCopy()){ t.events=t.events.filter(x=>!ED.sel.has(x)); ED.sel=new Set(); edChanged(); e.preventDefault(); } return; }
+    if(mod_&&k==='x'){ if(edCopy()){ ED.clip.cut=true; t.events=t.events.filter(x=>!ED.sel.has(x)); ED.sel=new Set(); edChanged(); e.preventDefault(); } return; }
     if(mod_&&k==='v'){ if(ED.clip){ edPaste(); e.preventDefault(); } return; }
     if(mod_&&k==='d'){ if(edCopy()){ edPaste(); e.preventDefault(); } return; }
     if(!mod_&&k==='b'){ setEdMode(ED.mode==='draw'?'select':'draw'); e.preventDefault(); return; }
