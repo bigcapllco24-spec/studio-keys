@@ -433,6 +433,28 @@ try {
       try { const n0 = edTrack().events.length, b0 = PROJ.bars; key('a'); key('d'); const n1 = edTrack().events.length, b1 = PROJ.bars; undo(); const r = { lag, b: [b0, b1, PROJ.bars], n: [n0, n1, edTrack() ? edTrack().events.length : -1] }; closeEditor(); return r; } finally { window.renderTracks = rt; } }, lag));
   } finally { await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 }); }
   ok('Ctrl+D at the loop end doubles it and one Undo brings back 4 bars and the old notes (CPU x4)', dd.every(r => r.b.join() === '4,8,4' && r.n[1] === 2 * r.n[0] && r.n[2] === r.n[0]), JSON.stringify(dd));
+  // UX-24 (QA daily, 6 Dec): where Ctrl+V lands; quantize and nudges keep notes inside the loop and MIDI range
+  const px = await E(async () => { const W = ms => new Promise(r => setTimeout(r, ms)), key = (k, o = {}) => { edFocus(); $('#edCanvas').dispatchEvent(new KeyboardEvent('keydown', Object.assign({ key: k, bubbles: true }, o))); }, C = { ctrlKey: true };
+    const sig = ev => ev.map(e => e.b + ':' + e.n).sort().join(), r = {};
+    await newSong('Smoke paste'); ASSIST.voice = false; runActions([{ type: 'add_drums', style: 'house', seed: 5300 }, { type: 'add_chords', seed: 5301 }, { type: 'add_melody', seed: 5302 }]); loopStop(); await W(300);
+    const mel = PROJ.tracks.find(t => t.role === 'melody'), ch = PROJ.tracks.find(t => t.role === 'chords');
+    // copy bar 2 of the melody, paste into the chords: lands in bar 2
+    openEditor(mel.id); ED.sel = new Set(mel.events.filter(e => e.b >= 4 && e.b < 8)); const want = sig([...ED.sel]); key('c', C); openEditor(ch.id); key('v', C); r.bar2 = { want, got: sig([...ED.sel]), bars: PROJ.bars };
+    // Ctrl+X then Ctrl+V puts the notes back; Ctrl+D still duplicates right after the copied range
+    openEditor(mel.id); ED.sel = new Set(mel.events.filter(e => e.b < 2)); const cut = sig([...ED.sel]); key('x', C); const u0 = UNDO.stack.length; key('v', C); r.cut = { same: sig([...ED.sel]) === cut, undo: UNDO.stack.length - u0 };
+    ED.sel = new Set(mel.events.filter(e => e.b < 4)); const at0 = Math.min(...[...ED.sel].map(e => e.b)), sp = ED.sel.size, span = Math.max(ED.grid, Math.ceil(Math.max(...[...ED.sel].map(e => e.b + e.d)) - at0 - 1e-6)); key('d', C); r.dup = { first: Math.min(...[...ED.sel].map(e => e.b)) - at0, span, n: ED.sel.size === sp };
+    // Song mode: pattern A copied into a new empty pattern B keeps the song length and the beats
+    songTemplate('club'); const s = songFind('drop'); songSelect(s.id); openEditor(mel.id, { sid: s.id }); await W(200); document.querySelector('#edPat [data-pat="+"]').click(); const Lb = ED.pat;
+    document.querySelector('#edPat [data-pat="A"]').click(); key('a', C); key('c', C); const A = sig(edTrack().events), b0 = PROJ.bars, sb0 = songBars();
+    document.querySelector(`#edPat [data-pat="${Lb}"]`).click(); const u1 = UNDO.stack.length; key('v', C); r.pat = { pat: ED.pat, same: sig(edTrack().events) === A, bars: [b0, PROJ.bars], song: [sb0, songBars()], undo: UNDO.stack.length - u1 }; closeEditor(); songMode('loop');
+    // a note on the last 16th quantized at 1/4 stays visible inside the loop; Shift+Up never goes above 127
+    openEditor(mel.id); const L = PROJ.bars * 4, late = { b: L - 0.25, d: 0.5, n: 71, v: 0.77 }; mel.events = mel.events.filter(e => e.b < L - 1); mel.events.push(late); saveProject(); ED.sel = new Set();
+    $('#edGrid').value = '1'; $('#edGrid').dispatchEvent(new Event('change')); $('#edQuant').click(); const G = edGeom(); r.q = { b: late.b, end: late.b + late.d, L, drawn: !!evRect(edTrack(), G, late) && late.b < L };
+    $('#edGrid').value = '0.25'; $('#edGrid').dispatchEvent(new Event('change')); const hi = { b: 0, d: 1, n: 120, v: 0.8 }; mel.events.push(hi); saveProject(); ED.sel = new Set([hi]); key('ArrowUp', { shiftKey: true }); key('ArrowUp', { shiftKey: true }); r.top = hi.n; closeEditor(); return r; });
+  ok('paste: bar 2 of one part pasted into another lands in bar 2', px.bar2.got === px.bar2.want && px.bar2.bars === 4, JSON.stringify(px.bar2).slice(0, 120));
+  ok('paste: Ctrl+X then Ctrl+V puts the notes back (one Undo); Ctrl+D still duplicates right after', px.cut.same && px.cut.undo === 1 && px.dup.first === px.dup.span && px.dup.n, JSON.stringify([px.cut, px.dup]));
+  ok('paste: pattern A into an empty pattern B keeps the song length and the beats (one Undo)', px.pat.pat !== 'A' && px.pat.same && px.pat.bars[0] === px.pat.bars[1] && px.pat.song[0] === px.pat.song[1] && px.pat.undo === 1, JSON.stringify(px.pat));
+  ok('quantize: a note on the last 16th stays visible inside the loop; Shift+Up stops at 127', px.q.drawn && px.q.b < px.q.L && px.q.end <= px.q.L && px.top <= 127, JSON.stringify([px.q, px.top]));
 } catch (e) { ok('test run', false, e.message); }
 ok('no page errors', !errs.length, errs.slice(0, 3).join(' | '));
 await b.close();
