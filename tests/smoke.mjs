@@ -466,6 +466,16 @@ try {
     setBars(2); await W(100); openEditor(m.id); const n0 = edTrack().events.length; key('v', C); r.noRoom = { bars: PROJ.bars, pasted: edTrack().events.length - n0 }; closeEditor(); return r; });
   ok('paste: Ctrl+V, Ctrl+Z, Ctrl+V lands where the first paste did (pattern A → B keeps 4 bars)', pu.song[0].at === pu.song[1].at && pu.song[0].at.startsWith('0-') && pu.song[0].bars === 4 && pu.song[1].bars === 4, JSON.stringify(pu.song));
   ok('paste: a paste that would put no note in the loop leaves the bar count alone', pu.noRoom.bars === 2 && pu.noRoom.pasted === 0, JSON.stringify(pu.noRoom));
+  // UX-24 fix 2 (QA, 6 Dec): Ctrl+V after Ctrl+Z, Ctrl+Shift+Z never stacks a hidden copy on the redone notes
+  const pr = await E(async () => { const W = ms => new Promise(r => setTimeout(r, ms)), key = (k, o = {}) => { edFocus(); $('#edCanvas').dispatchEvent(new KeyboardEvent('keydown', Object.assign({ key: k, bubbles: true }, o))); }, C = { ctrlKey: true };
+    const stacked = ev => { const s = new Set(); let d = 0; ev.forEach(e => { const k = e.b + ':' + e.n + ':' + e.d; s.has(k) ? d++ : s.add(k); }); return d; };
+    await newSong('Smoke paste redo'); ASSIST.voice = false; runActions([{ type: 'add_drums', style: 'house', seed: 5320 }, { type: 'add_melody', seed: 5321 }]); loopStop(); songTemplate('club'); await W(300);
+    const s = songFind('drop'), mid = PROJ.tracks.find(t => t.role === 'melody').id; songSelect(s.id); openEditor(mid, { sid: s.id }); await W(200); document.querySelector('#edPat [data-pat="+"]').click(); const Lb = ED.pat;
+    const back = () => { if (ED.pat !== Lb || ED.tid !== mid) openEditor(mid, { sid: s.id, pat: Lb }); };
+    document.querySelector('#edPat [data-pat="A"]').click(); key('a', C); key('c', C); const nA = edTrack().events.length; document.querySelector(`#edPat [data-pat="${Lb}"]`).click();
+    key('v', C); await W(200); key('z', C); await W(200); back(); key('Z', { ctrlKey: true, shiftKey: true }); await W(200); back(); const n1 = edTrack().events.length; key('v', C);
+    const r = { nA, redone: n1, n: edTrack().events.length, stacked: stacked(edTrack().events) }; closeEditor(); songMode('loop'); return r; });
+  ok('paste: Ctrl+V, Ctrl+Z, Ctrl+Shift+Z, Ctrl+V stacks no hidden copy (pattern A → B)', pr.redone === pr.nA && pr.stacked === 0 && (pr.n === pr.nA || pr.n === 2 * pr.nA), JSON.stringify(pr));
 } catch (e) { ok('test run', false, e.message); }
 ok('no page errors', !errs.length, errs.slice(0, 3).join(' | '));
 await b.close();
