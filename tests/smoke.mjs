@@ -455,6 +455,17 @@ try {
   ok('paste: Ctrl+X then Ctrl+V puts the notes back (one Undo); Ctrl+D still duplicates right after', px.cut.same && px.cut.undo === 1 && px.dup.first === px.dup.span && px.dup.n, JSON.stringify([px.cut, px.dup]));
   ok('paste: pattern A into an empty pattern B keeps the song length and the beats (one Undo)', px.pat.pat !== 'A' && px.pat.same && px.pat.bars[0] === px.pat.bars[1] && px.pat.song[0] === px.pat.song[1] && px.pat.undo === 1, JSON.stringify(px.pat));
   ok('quantize: a note on the last 16th stays visible inside the loop; Shift+Up stops at 127', px.q.drawn && px.q.b < px.q.L && px.q.end <= px.q.L && px.top <= 127, JSON.stringify([px.q, px.top]));
+  // UX-24 fix 1 (QA, 6 Dec): Undo doesn't move where the next Ctrl+V lands; a paste that would put no note in the loop leaves the bar count alone
+  const pu = await E(async () => { const W = ms => new Promise(r => setTimeout(r, ms)), key = (k, o = {}) => { edFocus(); $('#edCanvas').dispatchEvent(new KeyboardEvent('keydown', Object.assign({ key: k, bubbles: true }, o))); }, C = { ctrlKey: true };
+    const at = () => { const s = [...ED.sel]; return s.length ? Math.min(...s.map(e => e.b)) + '-' + Math.max(...s.map(e => e.b)) : 'none'; }, r = {};
+    await newSong('Smoke paste undo'); ASSIST.voice = false; runActions([{ type: 'add_drums', style: 'house', seed: 5310 }, { type: 'add_melody', seed: 5311 }]); loopStop(); songTemplate('club'); await W(300);
+    const s = songFind('drop'), mid = PROJ.tracks.find(t => t.role === 'melody').id; songSelect(s.id); openEditor(mid, { sid: s.id }); await W(200); document.querySelector('#edPat [data-pat="+"]').click(); const Lb = ED.pat;
+    document.querySelector('#edPat [data-pat="A"]').click(); key('a', C); key('c', C); document.querySelector(`#edPat [data-pat="${Lb}"]`).click();
+    key('v', C); const p1 = { at: at(), bars: PROJ.bars }; await W(200); undo(); await W(200); if (ED.pat !== Lb) openEditor(mid, { sid: s.id, pat: Lb }); key('v', C); r.song = [p1, { at: at(), bars: PROJ.bars }]; closeEditor(); songMode('loop');
+    setBars(8); await W(100); const m = PROJ.tracks.find(t => t.role === 'melody'); openEditor(m.id); m.events.push({ b: 29, d: 1, n: 70, v: 0.8 }); saveProject(); ED.sel = new Set(m.events.filter(e => e.b >= 28)); key('c', C);
+    setBars(2); await W(100); openEditor(m.id); const n0 = edTrack().events.length; key('v', C); r.noRoom = { bars: PROJ.bars, pasted: edTrack().events.length - n0 }; closeEditor(); return r; });
+  ok('paste: Ctrl+V, Ctrl+Z, Ctrl+V lands where the first paste did (pattern A → B keeps 4 bars)', pu.song[0].at === pu.song[1].at && pu.song[0].at.startsWith('0-') && pu.song[0].bars === 4 && pu.song[1].bars === 4, JSON.stringify(pu.song));
+  ok('paste: a paste that would put no note in the loop leaves the bar count alone', pu.noRoom.bars === 2 && pu.noRoom.pasted === 0, JSON.stringify(pu.noRoom));
 } catch (e) { ok('test run', false, e.message); }
 ok('no page errors', !errs.length, errs.slice(0, 3).join(' | '));
 await b.close();
