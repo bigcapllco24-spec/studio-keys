@@ -201,21 +201,26 @@ function edWhere(){ return ED.tid+'|'+(ED.pat||'A'); }
    (like Ableton), so a pattern pasted into an empty one never grows the song; after Ctrl+X, back where they were cut; in its own part and
    pattern, right after the copied range. While the last paste's notes are still there, the next one goes right after them, so Ctrl+V again
    lays copies end to end; once they're gone (Undo, Delete), the next paste lands where the first one did (UX-24 fix 1).
-   Notes are compared by pitch, beat and length, never as objects: Undo and Redo rebuild every note (UX-24 fix 2), and a paste never lands
-   exactly on top of the same notes already there: it moves right after them instead, so nothing is hidden under a copy */
-function edHas(t,x){ return t.events.some(e=>e.n===x.n&&Math.abs(e.b-x.b)<1e-6&&Math.abs(e.d-x.d)<1e-6); }
+   Notes are compared by value, never as objects: Undo and Redo rebuild every note (fix 2). When half or more of the pasted notes would land on
+   the same notes already there (a paste, one note changed, Ctrl+V again), the paste moves right after them, like a second Ctrl+V (fix 3) */
+function edHas(t,x){ return t.events.some(e=>e.n===x.n&&Math.abs(e.b-x.b)<1e-6); } /* same pitch starting on the same beat */
 function edPasteAt(t,C,here){ const P=C.last, L=PROJ.bars*4;
   let base=(P&&P.where===here&&P.notes.length&&P.notes.every(x=>edHas(t,x)))?P.base+C.span:(C.cut||C.from!==here)?C.at:C.at+C.span;
-  while(base<L*2&&C.notes.every(x=>edHas(t,{n:x.n,b:base+x.b,d:x.d}))) base+=C.span;
+  while(base<L*2&&C.notes.filter(x=>edHas(t,{n:x.n,b:base+x.b})).length*2>=C.notes.length) base+=C.span;
   return base; }
 /* a paste past the end doubles the loop first, once, and only when a pasted note lands in the longer loop; the longer loop and the pasted
-   notes are ONE Undo step (UX-7), on any computer: undoGroup holds both saves together (UX-20: 2 Undos at CPU x4) */
+   notes are ONE Undo step (UX-7), on any computer: undoGroup holds both saves together (UX-20: 2 Undos at CPU x4).
+   No paste makes a hidden double: a note that would start on the same beat as the same pitch already there is left out (fix 3) */
 function edPaste(at){ const t=edTrack(); if(!t||!ED.clip) return; let L=PROJ.bars*4; const C=ED.clip, here=edWhere(), base=at!=null?at:edPasteAt(t,C,here);
   if(base>=L){ if(PROJ.bars>=16){ toast('The song is already 16 bars long. Move the playhead or select less.'); return; }
     if(!C.notes.some(x=>base+x.b<L*2)){ toast('No room: those notes would start after the end of the song. Make the song longer first.'); return; } }
-  undoGroup(()=>{
-    if(base>=L){ toast('No room after the end of the song, so I doubled its length first'); const oldL=L; setBars(PROJ.bars*2); L=PROJ.bars*4; t.events=t.events.filter(e=>e.b<oldL); }
-    const add=C.notes.map(x=>({b:base+x.b,d:x.d,n:x.n,v:x.v})).filter(e=>e.b<L); C.last={where:here,base,notes:add.map(e=>({b:e.b,d:e.d,n:e.n}))}; t.events.push(...add); ED.sel=new Set(add); edChanged(); }); }
+  else if(!C.notes.some(x=>base+x.b<L&&!edHas(t,{n:x.n,b:base+x.b}))){ toast('Nothing new to paste here: those notes are already there'); return; }
+  undoGroup(()=>{ let grew=false;
+    if(base>=L){ grew=true; const oldL=L; setBars(PROJ.bars*2); L=PROJ.bars*4; t.events=t.events.filter(e=>e.b<oldL); }
+    const all=C.notes.map(x=>({b:base+x.b,d:x.d,n:x.n,v:x.v})).filter(e=>e.b<L), add=all.filter(e=>!edHas(t,e)), skip=all.length-add.length;
+    C.last={where:here,base,notes:all.map(e=>({b:e.b,d:e.d,n:e.n}))}; t.events.push(...add); ED.sel=new Set(add); edChanged();
+    const said=`Pasted ${add.length} note${add.length===1?'':'s'}${skip?` (${skip} ${skip===1?'was':'were'} already there)`:''}`;
+    toast(grew?`No room after the end of the song, so I doubled its length first. ${said}`:said); }); }
 /* a short note when a key press is skipped, at most once a second */
 function edWarn(m){ const now=performance.now(); if(now-(ED.warnT||0)<1000) return; ED.warnT=now; toast(m); }
 (function(){
