@@ -4520,13 +4520,16 @@ document.querySelectorAll('#edMode [data-mode]').forEach(b=>b.addEventListener('
 $('#edGrid').addEventListener('change',e=>{ ED.grid=+e.target.value; drawEditor(); });
 const edTargets=t=>ED.sel.size?t.events.filter(e=>ED.sel.has(e)):t.events;
 /* quantize never leaves a note at or past the loop end, where it can't be seen or clicked (UX-24): a note that rounds onto the end wraps to
-   the loop's first beat, as loop recording does, unless the same pitch already starts there (then it stays on the last grid step); lengths stop at the end */
-$('#edQuant').onclick=()=>{ const t=edTrack(); if(!t) return; const q=ED.grid, L=PROJ.bars*4, ev=edTargets(t), over=[];
+   the loop's first beat, as loop recording does, unless the same pitch already starts there (then the last grid step; if that's taken too,
+   the note would only double one already there, so it goes); lengths stop at the end */
+$('#edQuant').onclick=()=>{ const t=edTrack(); if(!t) return; const q=ED.grid, L=PROJ.bars*4, over=[]; let ev=edTargets(t);
   ev.forEach(e=>{ e.b=Math.round(e.b/q)*q; if(e.b>=L-1e-6) over.push(e); delete e.cyc; });
-  over.forEach(e=>{ const b=Math.round((e.b%L)/q)*q%L; e.b=t.events.some(x=>x!==e&&x.n===e.n&&Math.abs(x.b-b)<1e-6)?L-q:b; });
+  const taken=(e,b)=>t.events.some(x=>x!==e&&x.n===e.n&&Math.abs(x.b-b)<1e-6), gone=new Set();
+  over.forEach(e=>{ const b=Math.round((e.b%L)/q)*q%L; if(!taken(e,b)) e.b=b; else if(!taken(e,L-q)) e.b=L-q; else { gone.add(e); e.b=-1; } });
+  if(gone.size){ t.events=t.events.filter(x=>!gone.has(x)); gone.forEach(x=>ED.sel.delete(x)); ev=ev.filter(x=>!gone.has(x)); }
   ev.forEach(e=>{ e.d=clamp(Math.round(e.d/q)*q,q,L-e.b); }); edChanged(); toast(ED.sel.size?'Selected notes quantized':'Notes quantized to the grid'); };
 $('#edUp').onclick=()=>edShift(1); $('#edDown').onclick=()=>edShift(-1);
-function edShift(s){ const t=edTrack(); if(!t||isDrumTrack(t)) return; const ev=edTargets(t); if(!ev.every(e=>e.n+s>=0&&e.n+s<=127)) return; ev.forEach(e=>e.n+=s); if(!ED.sel.size) ED.top+=s; edChanged(); }
+function edShift(s){ const t=edTrack(); if(!t||isDrumTrack(t)) return; const ev=edTargets(t); if(!ev.every(e=>e.n+s>=0&&e.n+s<=127)){ edWarn(s>0?'That’s the highest note':'That’s the lowest note'); return; } ev.forEach(e=>e.n+=s); if(!ED.sel.size) ED.top+=s; edChanged(); }
 $('#edClear').onclick=()=>{ const t=edTrack(); if(!t) return; const b=$('#edClear'); if(!b.dataset.armed){ b.dataset.armed='1'; b.textContent='Confirm clear'; setTimeout(()=>{ delete b.dataset.armed; b.textContent='Clear notes'; },3000); return; } delete b.dataset.armed; b.textContent='Clear notes'; t.events=[]; ED.sel=new Set(); edChanged(); };
 function edChanged(){ if(typeof undoBoundary==='function') undoBoundary(); const t=edTrack(), real=PROJ.tracks.find(x=>x.id===ED.tid); if(real) real.gen=false; if(t){ t.events.forEach(e=>{ if(e.cyc!==undefined && !TR.running) delete e.cyc; }); } saveProject(); drawEditor(); drawRolls(); const r=document.querySelector(`.trk[data-tid="${ED.tid}"] .trole`); if(r&&t) r.textContent=`${ROLE_NAME[t.role]||'Part'} · ${t.events.length} notes`; }
 function drumRows(t){ const rows=DRUM_ROWS.slice(); t.events.forEach(e=>{ if(!rows.some(r=>r[0]===e.n)) rows.unshift([e.n,DRUM_LABEL[drumPiece(e.n)]+' '+noteName(e.n)]); }); return rows; }
@@ -4569,16 +4572,23 @@ function edCopy(){ const t=edTrack(); if(!t||!ED.sel.size) return false; const e
   ED.clip={tid:t.id,from:edWhere(),notes:ev.map(e=>({b:e.b-b0,d:e.d,n:e.n,v:e.v})),span:Math.max(ED.grid,Math.ceil((end-b0)/1-1e-6)*1),at:b0}; return true; }
 /* which part and pattern the editor shows: pattern B of the bass is not the bass's A, nor the chords' B (UX-24) */
 function edWhere(){ return ED.tid+'|'+(ED.pat||'A'); }
-/* a paste past the end doubles the loop first; the longer loop and the pasted notes are ONE Undo step (UX-7), on any computer:
-   undoGroup holds both saves together, so the time setBars spends redrawing the tracks can't split them (UX-20: 2 Undos at CPU x4) */
-/* where Ctrl+V lands (UX-24): in another part or pattern, at the same bar and beat the notes were copied from (like Ableton), so a pattern
-   pasted into an empty one never grows the song; after Ctrl+X, back where they were cut; a copy in its own part and pattern goes right after
-   the copied range, and every paste moves the clipboard there, so Ctrl+V again or Ctrl+D keeps laying copies end to end */
-function edPaste(at){ const t=edTrack(); if(!t||!ED.clip) return; let L=PROJ.bars*4; const C=ED.clip, here=edWhere(); const base=at!=null?at:(C.cut||C.from!==here)?C.at:C.at+C.span;
-  if(base>=L&&PROJ.bars>=16){ toast('The song is already 16 bars long. Move the playhead or select less.'); return; }
+/* where Ctrl+V lands (UX-24): the copy's origin never moves. In another part or pattern, at the same bar and beat the notes were copied from
+   (like Ableton), so a pattern pasted into an empty one never grows the song; after Ctrl+X, back where they were cut; in its own part and
+   pattern, right after the copied range. While the last paste's notes are still there, the next one goes right after them, so Ctrl+V again
+   lays copies end to end; once they're gone (Undo, Delete), the next paste lands where the first one did (UX-24 fix 1) */
+function edPasteAt(t,C,here){ const P=C.last;
+  if(P&&P.where===here&&P.notes.length&&P.notes.every(x=>t.events.includes(x))) return P.base+C.span;
+  return (C.cut||C.from!==here)?C.at:C.at+C.span; }
+/* a paste past the end doubles the loop first, once, and only when a pasted note lands in the longer loop; the longer loop and the pasted
+   notes are ONE Undo step (UX-7), on any computer: undoGroup holds both saves together (UX-20: 2 Undos at CPU x4) */
+function edPaste(at){ const t=edTrack(); if(!t||!ED.clip) return; let L=PROJ.bars*4; const C=ED.clip, here=edWhere(), base=at!=null?at:edPasteAt(t,C,here);
+  if(base>=L){ if(PROJ.bars>=16){ toast('The song is already 16 bars long. Move the playhead or select less.'); return; }
+    if(!C.notes.some(x=>base+x.b<L*2)){ toast('No room: those notes would start after the end of the song. Make the song longer first.'); return; } }
   undoGroup(()=>{
     if(base>=L){ toast('No room after the end of the song, so I doubled its length first'); const oldL=L; setBars(PROJ.bars*2); L=PROJ.bars*4; t.events=t.events.filter(e=>e.b<oldL); }
-    C.at=base; C.from=here; C.cut=false; const add=ED.clip.notes.map(x=>({b:base+x.b,d:x.d,n:x.n,v:x.v})).filter(e=>e.b<L); t.events.push(...add); ED.sel=new Set(add); edChanged(); }); }
+    const add=C.notes.map(x=>({b:base+x.b,d:x.d,n:x.n,v:x.v})).filter(e=>e.b<L); C.last={where:here,base,notes:add}; t.events.push(...add); ED.sel=new Set(add); edChanged(); }); }
+/* a short note when a key press is skipped, at most once a second */
+function edWarn(m){ const now=performance.now(); if(now-(ED.warnT||0)<1000) return; ED.warnT=now; toast(m); }
 (function(){
   const cv=$('#edCanvas');
   const pos=e=>{ const r=cv.getBoundingClientRect(); return {x:e.clientX-r.left,y:e.clientY-r.top}; };
@@ -4656,8 +4666,8 @@ function edPaste(at){ const t=edTrack(); if(!t||!ED.clip) return; let L=PROJ.bar
     if(e.key==='Delete'||e.key==='Backspace'){ t.events=t.events.filter(x=>!ED.sel.has(x)); ED.sel=new Set(); edChanged(); e.preventDefault(); return; }
     /* nudges keep notes inside the loop (a note's end never passes it) and inside MIDI 0-127; a move that would break that is skipped, so a chord keeps its shape (UX-24) */
     const L=PROJ.bars*4, sel=[...ED.sel];
-    if(e.key==='ArrowLeft'||e.key==='ArrowRight'){ const d=(e.key==='ArrowLeft'?-1:1)*ED.grid, dr=isDrumTrack(t); if(sel.every(x=>x.b+d>=0&&x.b+d<L&&(d<0||dr||x.b+d+x.d<=L+1e-6))) sel.forEach(x=>x.b=Math.round((x.b+d)*1000)/1000); edChanged(); e.preventDefault(); }
-    if((e.key==='ArrowUp'||e.key==='ArrowDown')&&!isDrumTrack(t)){ const d=(e.key==='ArrowUp'?1:-1)*(e.shiftKey?12:1); if(sel.every(x=>x.n+d>=0&&x.n+d<=127)) sel.forEach(x=>x.n+=d); previewNote(t,sel[0].n); edChanged(); e.preventDefault(); }
+    if(e.key==='ArrowLeft'||e.key==='ArrowRight'){ const d=(e.key==='ArrowLeft'?-1:1)*ED.grid, dr=isDrumTrack(t); if(sel.every(x=>x.b+d>=0&&x.b+d<L&&(d<0||dr||x.b+d+x.d<=L+1e-6))) sel.forEach(x=>x.b=Math.round((x.b+d)*1000)/1000); else if(d>0) edWarn('That would go past the end of the loop'); edChanged(); e.preventDefault(); }
+    if((e.key==='ArrowUp'||e.key==='ArrowDown')&&!isDrumTrack(t)){ const d=(e.key==='ArrowUp'?1:-1)*(e.shiftKey?12:1); if(sel.every(x=>x.n+d>=0&&x.n+d<=127)) sel.forEach(x=>x.n+=d); else edWarn(d>0?'That’s the highest note':'That’s the lowest note'); previewNote(t,sel[0].n); edChanged(); e.preventDefault(); }
   });
 })();
 function paintStep(t,n,s,P){ const i=t.events.findIndex(x=>x.n===n&&Math.round(x.b*4)===s);
