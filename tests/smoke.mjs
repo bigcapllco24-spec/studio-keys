@@ -442,7 +442,7 @@ try {
     await newSong('Smoke paste'); ASSIST.voice = false; runActions([{ type: 'add_drums', style: 'house', seed: 5300 }, { type: 'add_chords', seed: 5301 }, { type: 'add_melody', seed: 5302 }]); loopStop(); await W(300);
     const mel = PROJ.tracks.find(t => t.role === 'melody'), ch = PROJ.tracks.find(t => t.role === 'chords');
     // copy bar 2 of the melody, paste into the chords: lands in bar 2
-    openEditor(mel.id); ED.sel = new Set(mel.events.filter(e => e.b >= 4 && e.b < 8)); const want = sig([...ED.sel]); key('c', C); openEditor(ch.id); key('v', C); r.bar2 = { want, got: sig([...ED.sel]), bars: PROJ.bars };
+    openEditor(mel.id); ED.sel = new Set(mel.events.filter(e => e.b >= 4 && e.b < 8)); const want = sig([...ED.sel]); key('c', C); ch.events = ch.events.filter(e => e.b < 4 || e.b >= 8); openEditor(ch.id); key('v', C); r.bar2 = { want, got: sig([...ED.sel]), bars: PROJ.bars };
     // Ctrl+X then Ctrl+V puts the notes back; Ctrl+D still duplicates right after the copied range
     openEditor(mel.id); ED.sel = new Set(mel.events.filter(e => e.b < 2)); const cut = sig([...ED.sel]); key('x', C); const u0 = UNDO.stack.length; key('v', C); r.cut = { same: sig([...ED.sel]) === cut, undo: UNDO.stack.length - u0 };
     ED.sel = new Set(mel.events.filter(e => e.b < 4)); const at0 = Math.min(...[...ED.sel].map(e => e.b)), sp = ED.sel.size, span = Math.max(ED.grid, Math.ceil(Math.max(...[...ED.sel].map(e => e.b + e.d)) - at0 - 1e-6)); key('d', C); r.dup = { first: Math.min(...[...ED.sel].map(e => e.b)) - at0, span, n: ED.sel.size === sp };
