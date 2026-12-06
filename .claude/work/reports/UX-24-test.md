@@ -1,0 +1,7 @@
+# UX-24 branch check (qa-tester, agent af2f39484753d139c) · 6 Dec 2026 · preview-ux-24 e3ad2c2
+NOT READY. check.sh CHECK OK 2:11 (96 smoke, 0 FAIL, 0 page errors). Both bugs fixed on first try.
+1 (medium, caused by branch): after Ctrl+Z, the next Ctrl+V lands in the wrong place, because each paste moves the clipboard (C.at/from/cut) and Undo doesn't move it back. Song mode A → B, Ctrl+Z, Ctrl+V: doubles to 8 bars, notes at 16-31.75 (today's bug again). Undo + Ctrl+V again: doubles to 8 with 0 notes pasted (base 32 still past end); again → 16 bars. Loop mode: bar-2 paste → Undo → paste lands bar 3; cut/paste → Undo → paste at 2-3.75. Suggested: keep the copy's origin fixed; paste "right after" only when the last paste's notes are still in the open part+pattern; never double the loop unless at least one note lands in it, never more than once silently.
+2 (low): quantizing drums can stack a duplicate on the last grid step when the wrapped hit's pitch is already on beat 1 (+1 vs main).
+3 (low, by design): Arrow Right silently does nothing for a note reaching the loop end; +1/-1 at MIDI limit silent.
+Also: copy bar 8 of 8-bar loop, set 2 bars, paste: doubles to 4 bars and 0 notes pasted (main has this too).
+Checked: A → empty B 64/64 same places, 4 bars, 1 Undo; bar 2 → chords bar 2; cut/paste exact; quantize sung (wraps, 12/12 drawn), Bodzin 1/8 64/64, selection vs all, drums 128/128; Ctrl+D at loop end 4→8 one Undo (UX-20 holds); arrows at 0/127 skip with chord shape kept; rest of editor unchanged; save/reopen identical. Files /home/claude/qa/ux24/.
