@@ -4519,9 +4519,14 @@ $('#edPat').addEventListener('click',e=>{ const b=e.target.closest('[data-pat]')
 document.querySelectorAll('#edMode [data-mode]').forEach(b=>b.addEventListener('click',()=>setEdMode(b.dataset.mode)));
 $('#edGrid').addEventListener('change',e=>{ ED.grid=+e.target.value; drawEditor(); });
 const edTargets=t=>ED.sel.size?t.events.filter(e=>ED.sel.has(e)):t.events;
-$('#edQuant').onclick=()=>{ const t=edTrack(); if(!t) return; const q=ED.grid; edTargets(t).forEach(e=>{ e.b=Math.round(e.b/q)*q; e.d=Math.max(q,Math.round(e.d/q)*q); delete e.cyc; }); edChanged(); toast(ED.sel.size?'Selected notes quantized':'Notes quantized to the grid'); };
+/* quantize never leaves a note at or past the loop end, where it can't be seen or clicked (UX-24): a note that rounds onto the end wraps to
+   the loop's first beat, as loop recording does, unless the same pitch already starts there (then it stays on the last grid step); lengths stop at the end */
+$('#edQuant').onclick=()=>{ const t=edTrack(); if(!t) return; const q=ED.grid, L=PROJ.bars*4, ev=edTargets(t), over=[];
+  ev.forEach(e=>{ e.b=Math.round(e.b/q)*q; if(e.b>=L-1e-6) over.push(e); delete e.cyc; });
+  over.forEach(e=>{ const b=Math.round((e.b%L)/q)*q%L; e.b=t.events.some(x=>x!==e&&x.n===e.n&&Math.abs(x.b-b)<1e-6)?L-q:b; });
+  ev.forEach(e=>{ e.d=clamp(Math.round(e.d/q)*q,q,L-e.b); }); edChanged(); toast(ED.sel.size?'Selected notes quantized':'Notes quantized to the grid'); };
 $('#edUp').onclick=()=>edShift(1); $('#edDown').onclick=()=>edShift(-1);
-function edShift(s){ const t=edTrack(); if(!t||isDrumTrack(t)) return; edTargets(t).forEach(e=>e.n+=s); if(!ED.sel.size) ED.top+=s; edChanged(); }
+function edShift(s){ const t=edTrack(); if(!t||isDrumTrack(t)) return; const ev=edTargets(t); if(!ev.every(e=>e.n+s>=0&&e.n+s<=127)) return; ev.forEach(e=>e.n+=s); if(!ED.sel.size) ED.top+=s; edChanged(); }
 $('#edClear').onclick=()=>{ const t=edTrack(); if(!t) return; const b=$('#edClear'); if(!b.dataset.armed){ b.dataset.armed='1'; b.textContent='Confirm clear'; setTimeout(()=>{ delete b.dataset.armed; b.textContent='Clear notes'; },3000); return; } delete b.dataset.armed; b.textContent='Clear notes'; t.events=[]; ED.sel=new Set(); edChanged(); };
 function edChanged(){ if(typeof undoBoundary==='function') undoBoundary(); const t=edTrack(), real=PROJ.tracks.find(x=>x.id===ED.tid); if(real) real.gen=false; if(t){ t.events.forEach(e=>{ if(e.cyc!==undefined && !TR.running) delete e.cyc; }); } saveProject(); drawEditor(); drawRolls(); const r=document.querySelector(`.trk[data-tid="${ED.tid}"] .trole`); if(r&&t) r.textContent=`${ROLE_NAME[t.role]||'Part'} · ${t.events.length} notes`; }
 function drumRows(t){ const rows=DRUM_ROWS.slice(); t.events.forEach(e=>{ if(!rows.some(r=>r[0]===e.n)) rows.unshift([e.n,DRUM_LABEL[drumPiece(e.n)]+' '+noteName(e.n)]); }); return rows; }
@@ -4649,9 +4654,10 @@ function edPaste(at){ const t=edTrack(); if(!t||!ED.clip) return; let L=PROJ.bar
     if(e.key==='Escape'){ ED.sel=new Set(); drawEditor(); return; }
     if(!ED.sel.size) return;
     if(e.key==='Delete'||e.key==='Backspace'){ t.events=t.events.filter(x=>!ED.sel.has(x)); ED.sel=new Set(); edChanged(); e.preventDefault(); return; }
+    /* nudges keep notes inside the loop (a note's end never passes it) and inside MIDI 0-127; a move that would break that is skipped, so a chord keeps its shape (UX-24) */
     const L=PROJ.bars*4, sel=[...ED.sel];
-    if(e.key==='ArrowLeft'||e.key==='ArrowRight'){ const d=(e.key==='ArrowLeft'?-1:1)*ED.grid; if(sel.every(x=>x.b+d>=0&&x.b+d<L)) sel.forEach(x=>x.b=Math.round((x.b+d)*1000)/1000); edChanged(); e.preventDefault(); }
-    if((e.key==='ArrowUp'||e.key==='ArrowDown')&&!isDrumTrack(t)){ const d=(e.key==='ArrowUp'?1:-1)*(e.shiftKey?12:1); sel.forEach(x=>x.n+=d); previewNote(t,sel[0].n); edChanged(); e.preventDefault(); }
+    if(e.key==='ArrowLeft'||e.key==='ArrowRight'){ const d=(e.key==='ArrowLeft'?-1:1)*ED.grid, dr=isDrumTrack(t); if(sel.every(x=>x.b+d>=0&&x.b+d<L&&(d<0||dr||x.b+d+x.d<=L+1e-6))) sel.forEach(x=>x.b=Math.round((x.b+d)*1000)/1000); edChanged(); e.preventDefault(); }
+    if((e.key==='ArrowUp'||e.key==='ArrowDown')&&!isDrumTrack(t)){ const d=(e.key==='ArrowUp'?1:-1)*(e.shiftKey?12:1); if(sel.every(x=>x.n+d>=0&&x.n+d<=127)) sel.forEach(x=>x.n+=d); previewNote(t,sel[0].n); edChanged(); e.preventDefault(); }
   });
 })();
 function paintStep(t,n,s,P){ const i=t.events.findIndex(x=>x.n===n&&Math.round(x.b*4)===s);
