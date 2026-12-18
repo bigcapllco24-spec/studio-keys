@@ -1,5 +1,5 @@
 # Studio Keys board (mirror of Studio Keys HQ)
-Last updated: 6 Dec 2026, 11:15 IST (Sun 09:13 IST check-in). Daily test: main healthy; 2 editor bugs fixed as UX-24 (test link).
+Last updated: 19 Dec 2026, 00:40 IST (Sat 00:13 IST check-in). Nothing new from the owner since 19 Nov; RES-9 weekly sweep filed. Earlier (6 Dec): daily test main healthy; 2 editor bugs fixed as UX-24 (test link).
 
 ## Awaiting build OK (owner tries the test link, in HQ)
 - UX-24 · studio-ux-dev · S · Bug (QA 6 Dec, qa-2026-12-06-1/-2): paste lands where you copied it (A → empty B keeps the song length; cut/paste back in place; Undo doesn't move the next paste; no hidden doubles, 'No room' toast) and Quantize keeps notes inside the loop; arrows stop at note 0/127 and the loop end. Round 1. https://studio-keys.bigcapllco24.workers.dev/p/preview-ux-24/ · head e132772 · BUILT ON preview-ux-20 (approving UX-24 ships UX-20) · tester READY on re-check 3 after fixes 1-3 + smoke fix (`UX-24-retest3.md`); check OK 100. No Worker change.
@@ -49,6 +49,7 @@ Last updated: 6 Dec 2026, 11:15 IST (Sun 09:13 IST check-in). Daily test: main h
 - RES-1 · music-researcher · S · How AI music tools and DAWs turn voice and humming into parts; ideas for Studio Keys.
 
 ## Research
+- RES-9 · done 19 Dec · Market and ideas sweep: melody-first trend (Lyria 4, Suno v6.1, Suno Spin); AI-11 third candidate DeepSeek V4.1 Flash (Workers AI); AI-10 Chrome 159 speech end times; SE-12 section energy levels; ideas Jam mode (M), Hook first (M), Best take (S-M) (`.claude/research/RES-9-market-sweep-2026-12-19.md`).
 - RES-6 · done 14 Nov · Finding key and chords in a song: plain-JS chroma + EDM key profiles + chord templates; licences; 'DJ key' not 'Camelot' (`.claude/research/RES-6-key-and-chords.md`).
 - RES-5 · done 13 Nov · Stem separation in the browser + phone app options (`.claude/research/RES-5-stem-separation.md`; market good 4/5).
 - RES-4 · done 13 Nov · Chords (PML Chords For Life) and acoustic melodic house loops (PML bonus pack): progressions, voicings, percussion feel, mix shape; derived numbers only (`.claude/research/RES-4-pml-chords-and-acoustic-melodic-house.md`).

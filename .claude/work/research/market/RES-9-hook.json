@@ -1,0 +1,26 @@
+{
+ "item": "RES-9-hook",
+ "verdict": "great",
+ "score": 4,
+ "why": "Lyria 4 (15 Dec) and Suno v6.1 (14 Dec) moved to melody first, and both give back finished audio, not the user's notes. A hum-first flow that keeps the sung notes as MIDI and builds the band around them is exactly the owner's 'song in my head' goal. Tempo guessing from free singing is the hard part.",
+ "improve": [
+  "Offer half or double tempo and tap tempo",
+  "Show the first downbeat and let it be dragged",
+  "Play the hook back on a synth before building anything"
+ ],
+ "similar": [
+  {
+   "title": "Google Lyria 4 in Flow Music (15 Dec)",
+   "url": "https://blog.google/innovation-and-ai/models-and-research/google-labs/introducing-lyria-4/"
+  },
+  {
+   "title": "Suno v6.1 and v6.1-wild (14 Dec)",
+   "url": "https://suno.com/blog/v6-1-and-v6-1-wild-crisper-vocals-more-control-and-bigger-exploration"
+  },
+  {
+   "title": "VoiceCanvas hum to MIDI (14 Dec)",
+   "url": "https://www.synthtopia.com/content/2026/12/14/free-mac-app-voicecanvas-turns-humming-into-editable-midi/"
+  }
+ ],
+ "at": "2026-12-19"
+}

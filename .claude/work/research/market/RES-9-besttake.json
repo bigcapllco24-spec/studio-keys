@@ -1,0 +1,22 @@
+{
+ "item": "RES-9-besttake",
+ "verdict": "good",
+ "score": 4,
+ "why": "Take comping is standard in Ableton Live and Logic, and singers expect it. Picking the best bar of a hummed part automatically, by note confidence, is new and saves re-singing a whole pass. It's a smaller win than ideas 1-2 and depends on UX-3.",
+ "improve": [
+  "Build on UX-3's back-up of the old take",
+  "Always show take lanes so the user can overrule",
+  "Tell the user which take each bar came from"
+ ],
+ "similar": [
+  {
+   "title": "Ableton Live 12 manual: Comping",
+   "url": "https://www.ableton.com/en/live-manual/12/comping/"
+  },
+  {
+   "title": "Logic Pro: Create and save comps",
+   "url": "https://help.apple.com/logicpro/mac/10.4/en.lproj/lgcpb193382e.html"
+  }
+ ],
+ "at": "2026-12-19"
+}

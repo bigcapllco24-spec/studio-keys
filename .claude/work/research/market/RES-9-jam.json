@@ -1,0 +1,26 @@
+{
+ "item": "RES-9-jam",
+ "verdict": "good",
+ "score": 4,
+ "why": "Suno Spin (17 Dec) and Google's MusicFX DJ show steering a music stream by voice or controls works for non-experts. For producers it only lands if the result is editable parts in their own vibe, which is our strength. The risk is that it feels random or breaks the 'only what I asked' rule.",
+ "improve": [
+  "Opt-in only, with a clear Jam state and an instant 'stop jamming'",
+  "Lock icons per track and a history of the last 8 versions",
+  "Change at most one part per 8 bars, never sung takes"
+ ],
+ "similar": [
+  {
+   "title": "Suno Spin (Unite.AI, 17 Dec)",
+   "url": "https://www.unite.ai/suno-launches-spin-a-mobile-ai-music-stream-users-can-shape/"
+  },
+  {
+   "title": "Google MusicFX DJ (2024, older)",
+   "url": "https://musicradar.com/news/google-musicfx-dj-daw"
+  },
+  {
+   "title": "Veena",
+   "url": "https://veena.studio"
+  }
+ ],
+ "at": "2026-12-19"
+}

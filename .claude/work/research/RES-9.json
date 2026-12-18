@@ -1,0 +1,184 @@
+{
+ "id": "RES-9",
+ "title": "Market and ideas sweep, 19 Dec 2026",
+ "for": [
+  "lead",
+  "assistant-dev",
+  "sound-engine-dev",
+  "studio-ux-dev",
+  "qa-tester"
+ ],
+ "question": "What changed in AI music, DAWs and controllers since about 4 Dec 2026, does anything change AI-10, AI-11, AI-13, SE-6, UX-16 or SE-12, and what 2-3 new ideas fit 'make the song in your head by talking and singing'?",
+ "bottomLine": "Melody first is now the main trend: Lyria 4 (15 Dec) turns a hum into a full track with per-section and per-stem edits, Suno v6.1 (14 Dec) follows an input melody more closely, and Suno Spin (17 Dec) is a song stream you steer without prompts. All of them give back finished audio; Studio Keys turns what you sing and say into parts you can edit, free, in the browser. Nothing blocks our open items. AI-11 gets a third candidate (DeepSeek V4.1 Flash 1214 on Workers AI; Haiku 5.5 unchanged at $0.10/$0.50), and AI-10 can use Chrome 159's speech end times. Ideas: Jam mode, Hook first, Best take.",
+ "findings": [
+  "Google Lyria 4 (15 Dec): Flow Music, Gemini API and AI Studio; 45 s to 5 min at 48 kHz; writes a section plan before the audio; hum to instrument and your own singing or playing as a reference (Flow Music); edit one section or one stem; API $0.10 per song and per edit, instrumental uploads only (humming and singing blocked), watermark and provenance tags; Lyria RealTime removed from the API the same day; training data 'right to use', not 'licensed'.",
+  "Suno v6.1 and v6.1-wild (14 Dec): clearer vocals, holds quality to the end of long songs, follows timed bracket cues, cleaner stems, follows an input melody or score more closely; 'wild' varies the melody more on each try.",
+  "Suno Spin (17 Dec, mobile app 1.101+): an endless AI song stream steered by 'ingredients' (vocals, tempo, genres, instruments, mood, some with intensity); changes apply to the next songs; can start from a song or playlist ('Inspired by' or 'Cover'); bookmarks and history; separate monthly minutes (about 30 min on Free).",
+  "Stability AI Signature Models beta (17 Dec): train your own Stable Audio 3 style on 5-10 of your own files and blend up to 14 styles; web and API; no price given.",
+  "Udio: no product news; court deadline of 18 Dec to hand log samples to Sony; downloads still off. ElevenLabs: no December 2026 music release found (its stems post is from Dec 2025).",
+  "Bitwig 6.2 public beta (9 Dec): Event Modulators (notes and clips move parameters, and the movement stays with the note), local 6-stem separation by zplane, Stems Mixer, export by stem, ARA 2, Track Presets; release early 2027.",
+  "Ableton Live 13 still in public beta (13.0b29-b32, 2-18 Dec): Push custom layouts and Performance Mixer, Max for Live devices can load samples, fixes. Logic 13.0.1 (8 Dec) and FL Studio 2026.2.1 (8 Dec) are fix releases. BandLab: nothing new in the window.",
+  "Chrome 159 (about 9 Dec): each speech recognition result now carries start and end times of the speech (the name differs between press and Chromium intent, so detect the feature first); Chrome 160 is due 5 Jan 2027.",
+  "Workers AI: DeepSeek V4.1 Flash 1214 (14 Dec, $0.30 in / $1.20 out per million tokens; the 1017 ID is aliased to it on 28 Dec); Clef 2 (11 Dec) scores fixed choices instead of writing text ($0.24 per million input tokens, free output, about 100 ms); no Llama 3.3 or gpt-oss-120b deprecation. Haiku 5.5 unchanged at $0.10/$0.50, 5x over 100K-token prompts.",
+  "Controllers: quiet before NAMM (late Jan 2027); Oniroy Logos and Soundforce SFC-5 V3 are niche; Behringer Polykeys 61 ($199 target, polyphonic aftertouch, open source) is from 1 Nov (older)."
+ ],
+ "recommendations": [
+  "AI-11 (assistant-dev): add @cf/deepseek-ai/deepseek-v4.1-flash-1214 as a third candidate in the side-by-side; try it with reasoning off and time it against the 8-second reply bar; keep Haiku 5.5 as the paid option (unchanged price).",
+  "AI-10 (assistant-dev): when Chrome 159's speech end time is present, release the duck at that time; keep the current timer as a fallback.",
+  "AI-13 (assistant-dev): no change; VoxRT only knows a fixed phrase and its weights are proprietary; the LiveKit 'Hey Keys' plan stands.",
+  "SE-6 (sound-engine-dev): don't ship BS-RoFormer weights that have no licence (Stemyla); the htdemucs_6s plan stands; cloud stem edits (Lyria) are paid, third party and don't fit the privacy rule.",
+  "SE-12 / AI-12 (sound-engine-dev, assistant-dev, studio-ux-dev): give each section an energy level that drives part density and the limiter target, show it on the Song view, and let Keys change it by voice.",
+  "UX-16 (studio-ux-dev): no change; Bitwig's Stems Mixer is one more example for the mixer step.",
+  "Lead: pitch 'Lyria and Suno give you a song; Keys gives you YOUR song as parts you can edit'; recheck the Veena changelog next sweep (blocked this run)."
+ ],
+ "ideas": [
+  {
+   "name": "Jam mode: 'Keys, jam with me'",
+   "hook": "The loop keeps changing on its own: every 8 bars Keys varies one unlocked part; you steer it by voice ('darker', 'more Bodzin', 'lock the bass') and say 'keep that' to stop on the version you like.",
+   "loop": "Say 'jam' -> one part varies at the next 8-bar line -> lock what you like and steer the rest -> 'keep that' saves the current state as the loop (one Undo step) -> 'make it a song'.",
+   "why": "Hands-free 'another one' that keeps going while you play your keyboard; Suno Spin shows people like steering a stream without prompts, and ours makes parts you can edit, in your own vibe.",
+   "scope": "M",
+   "reuse": "groove.js fresh-variation generator and ARTISTS, AI-9 one-part changes, patterns A/B, 'another one' actions, bar-line scheduling in studio.js.",
+   "risks": "Must be opt-in and stop at once, so it doesn't break the 'one element at a time' rule; one unlocked part at a time; never touches sung takes; keep a history so the last version is one tap away.",
+   "similar": "Suno Spin; Google MusicFX DJ (2024); Veena 3 options per part."
+  },
+  {
+   "name": "Hook first: hum the tune with no beat",
+   "hook": "'Keys, I've got a tune': hum freely with no click; Keys works out the tempo, key and bar lines, puts your notes on the grid as sung, then builds drums, bass and chords around it in your vibe, one part at a time.",
+   "loop": "Hum 4-8 bars -> Keys plays it back at the tempo it found ('about 122, F minor?') -> confirm or 'faster' -> 'add drums like Ben Böhmer' -> bass and chords follow the hook -> continue.",
+   "why": "The song in your head usually starts as a hook; Lyria 4 and Suno v6.1 moved to melody first this week but give back finished audio, while ours keeps the user's own notes as editable MIDI.",
+   "scope": "M",
+   "reuse": "audioToNotes and UX-14 note detection, detectKey, chordPlan (already fits chords to melody notes), genBass, AI-1 sections; new: tempo and downbeat from note onsets and a 'no beat yet' take mode.",
+   "risks": "Free singing drifts in tempo (offer half or double, tap tempo); a wrong bar line shifts everything (show the first downbeat and let it be dragged); keep the sung pitch and rhythm, only line it up to the found grid.",
+   "similar": "Google Flow Music (Lyria 4); Suno v6.1 melody input; Veena hum to instrument; VoiceCanvas."
+  },
+  {
+   "name": "Best take: 'sing it three times, Keys keeps the best'",
+   "hook": "Sing a part 2-3 times in a row; Keys builds one clean part from your best bars (steadiest pitch, fewest missed notes) and says which take each bar came from; 'use take 2 for the ending' swaps a bar.",
+   "loop": "'Record the bassline three times' -> three passes without stopping -> Keys comps per bar and plays it -> swap bars by voice or on the take lane -> done.",
+   "why": "Every producer comps takes; today a new take replaces the last one, so one fluffed note costs the whole pass. Picking by note confidence suits hummed parts.",
+   "scope": "S-M (after UX-3)",
+   "reuse": "UX-10/UX-14 gapless recorder, take tags on tracks in studio.js, note-detection confidence, UX-23 single-Undo grouping, UX-3 back-up of the old take.",
+   "risks": "'Best' may differ from what the user meant (always show take lanes); only the user's own sung notes, never generated ones; more IndexedDB space for raw takes.",
+   "similar": "Ableton Live take lanes and comping; Logic Quick Swipe Comping; Cubase lanes."
+  }
+ ],
+ "sources": [
+  {
+   "title": "Google Lyria 4 in Flow Music (15 Dec)",
+   "url": "https://blog.google/innovation-and-ai/models-and-research/google-labs/introducing-lyria-4/"
+  },
+  {
+   "title": "Lyria 4 price and API limits (Mubert)",
+   "url": "https://mubert.com/blog/google-lyria-4-music-model-gemini-api-price"
+  },
+  {
+   "title": "Lyria 4 hum to song explained (Digit)",
+   "url": "https://www.digit.in/features/general/google-lyria-4-explained-you-can-hum-a-melody-and-turn-it-into-a-full-song.html"
+  },
+  {
+   "title": "Suno v6.1 and v6.1-wild (14 Dec)",
+   "url": "https://suno.com/blog/v6-1-and-v6-1-wild-crisper-vocals-more-control-and-bigger-exploration"
+  },
+  {
+   "title": "Suno Spin (Unite.AI, 17 Dec)",
+   "url": "https://www.unite.ai/suno-launches-spin-a-mobile-ai-music-stream-users-can-shape/"
+  },
+  {
+   "title": "State of AI music generation, Dec 2026 (to 17 Nov)",
+   "url": "https://themusic.tech/news/state-of-ai-music-generation-december-2026"
+  },
+  {
+   "title": "Stability AI Signature Models (17 Dec)",
+   "url": "https://www.tokenpost.com/news/technology/77166"
+  },
+  {
+   "title": "Udio log order (Mubert, 2 Dec)",
+   "url": "https://mubert.com/blog/udio-sony-lawsuit-prompt-output-logs-december-18"
+  },
+  {
+   "title": "ElevenLabs stems and inpainting (Dec 2025, old)",
+   "url": "https://elevenlabs.io/blog/eleven-music-new-tools-for-exploring-editing-and-producing-music-with-ai"
+  },
+  {
+   "title": "VoiceCanvas hum to MIDI (14 Dec)",
+   "url": "https://www.synthtopia.com/content/2026/12/14/free-mac-app-voicecanvas-turns-humming-into-editable-midi/"
+  },
+  {
+   "title": "Bitwig Studio 6.2 beta (9 Dec)",
+   "url": "https://www.synthtopia.com/content/2026/12/09/bitwig-studio-6-2-enters-public-beta-event-modulators-stem-separation-ara-2/"
+  },
+  {
+   "title": "Push with Live 13 beta release notes",
+   "url": "https://www.ableton.com/en/release-notes/push-13-beta/"
+  },
+  {
+   "title": "Logic Pro 13.0.1 (8 Dec)",
+   "url": "https://www.logicprohelp.com/forums/topic/165803-logic-pro-1301-is-released/"
+  },
+  {
+   "title": "FL Studio 26.2.1 (8 Dec)",
+   "url": "https://forum.image-line.com/viewtopic.php?t=343980"
+  },
+  {
+   "title": "BandLab AutoMix (24 Sep, older)",
+   "url": "https://www.hitsdailydouble.com/news/business/bandlab-technologies-automix-2026"
+  },
+  {
+   "title": "Chrome 159 (GIGAZINE, 9 Dec)",
+   "url": "https://gigazine.net/gsc_news/en/20261209-google-chrome-159/"
+  },
+  {
+   "title": "Chromium intent: speech result timestamps",
+   "url": "https://groups.google.com/a/chromium.org/g/blink-dev/c/r78IyGSnclg"
+  },
+  {
+   "title": "Workers AI changelog",
+   "url": "https://developers.cloudflare.com/changelog/product/workers-ai/"
+  },
+  {
+   "title": "Clef 2 on Workers AI (12 Dec)",
+   "url": "https://www.marktechpost.com/2026/12/12/cloudflare-clef-2-decision-model-workers-ai/"
+  },
+  {
+   "title": "DeepSeek V4.1 Flash 1214 test",
+   "url": "https://dev.to/llmfork/deepseek-v41-flash-1214-benchmark-48-live-tool-json-coding-appsec-calls-vs-1017-3idd"
+  },
+  {
+   "title": "Haiku 5.5 pricing (rechecked 16 Dec)",
+   "url": "https://www.growthcab.com/claude-haiku-pricing"
+  },
+  {
+   "title": "VoxRT wake word in the browser",
+   "url": "https://github.com/VoxRT/voxrt-wake-word-browser"
+  },
+  {
+   "title": "Stemyla browser BS-RoFormer (Nov)",
+   "url": "https://github.com/lloydmeta/stemyla"
+  },
+  {
+   "title": "Behringer Polykeys 61 (1 Nov)",
+   "url": "https://synthanatomy.com/2026/11/behringer-polykeys-61-an-open-source-midi-keyboard-controller-with-polyphonic-aftertouch.html"
+  },
+  {
+   "title": "Oniroy Logos (17 Dec)",
+   "url": "https://www.synthtopia.com/content/2026/12/17/oniroy-announces-logos-midi-controller-for-orchestral-sample-libraries/"
+  },
+  {
+   "title": "Soundforce SFC-5 V3 (Dec)",
+   "url": "https://synthanatomy.com/2026/12/soundforce-sfc-5-v3-a-midi-controller-for-prophet-5-plugins.html"
+  },
+  {
+   "title": "Google MusicFX DJ (2024, older)",
+   "url": "https://musicradar.com/news/google-musicfx-dj-daw"
+  },
+  {
+   "title": "Ableton Live 12 manual: Comping",
+   "url": "https://www.ableton.com/en/live-manual/12/comping/"
+  },
+  {
+   "title": "Logic Pro: Create and save comps",
+   "url": "https://help.apple.com/logicpro/mac/10.4/en.lproj/lgcpb193382e.html"
+  }
+ ]
+}
