@@ -139,7 +139,7 @@ $('#playBtn').onclick=()=>{ if(LOOP.state==='stopped') loopPlay(); else if(LOOP.
 
 function click(t,accent){ const c=A.ctx, o=osc(c,'sine',accent?1760:1175), g=env(c,t,accent?0.9:0.55,0.001,0.012); o.connect(g).connect(A.click); o.start(t); o.stop(t+0.08); }
 function scheduleEvent(tr,e,t,dur){
-  const inst=INST.get(tr.inst); if(!inst) return;
+  const inst=trackInst(tr); if(!inst) return;
   if(isKick(tr,e.n)){ const ducks=PROJ.tracks.filter(x=>x!==tr&&x.fx&&x.fx.duck>0&&trackAudible(x)).map(x=>[trackStrip(x),x.fx.duck]); if(ducks.length) duckAt(A.ctx,ducks,t); }
   let v; try{ v=inst.play(A.ctx,trackStrip(tr).inp,e.n,e.v,t); }catch(err){ return; }
   if(!v) return; LOOP.voices.add(v); const prevEnd=v.onEnd; v.onEnd=()=>{ LOOP.voices.delete(v); if(prevEnd) prevEnd(); };
@@ -296,7 +296,7 @@ function buildMidi(tracks,bpm,L,title){
   const PPQ=480, tempo=Math.round(60000000/bpm), out=[];
   out.push(midiTrack([{t:0,o:0,d:[0xFF,0x03,...vlq(strBytes(title).length),...strBytes(title)]},{t:0,o:1,d:[0xFF,0x51,0x03,(tempo>>16)&255,(tempo>>8)&255,tempo&255]},{t:0,o:2,d:[0xFF,0x58,0x04,4,2,24,8]},{t:L*PPQ,o:3,d:[0xFF,0x01,1,0x20]}]));
   let nextCh=0; const takeCh=()=>{ if(nextCh===9) nextCh++; return (nextCh++)%16; };
-  tracks.filter(t=>t.kind==='notes').forEach(tr=>{ const I=INST.get(tr.inst)||{}, drum=!!I.percussive&&!I.custom, ch=drum?9:takeCh();
+  tracks.filter(t=>t.kind==='notes').forEach(tr=>{ const I=trackInst(tr)||{}, drum=!!I.percussive&&!I.custom, ch=drum?9:takeCh();
     const ev=[{t:0,o:0,d:[0xFF,0x03,...vlq(strBytes(tr.name).length),...strBytes(tr.name)]}]; if(!drum) ev.push({t:0,o:1,d:[0xC0|ch,(I.gm||0)&127]});
     tr.events.forEach(e=>{ const t0=Math.round(e.b*PPQ), t1=Math.min(L*PPQ,t0+Math.max(10,Math.round(e.d*PPQ))), n=clamp(Math.round(e.n),0,127), v=clamp(Math.round(e.v*127),1,127); ev.push({t:t0,o:3,d:[0x90|ch,n,v]},{t:t1,o:2,d:[0x80|ch,n,0]}); });
     ev.push({t:L*PPQ,o:4,d:[0xFF,0x01,1,0x20]}); out.push(midiTrack(ev)); });
@@ -326,7 +326,7 @@ async function renderAudio(tracks,bpm,L,opts={}){
   for(const tr of tracks){ const st=strips.get(tr.id)||makeStrip(oc,bus,sends);
     if(tr.kind==='audio'){ const buf=AUD.get(tr.id); if(!buf) continue; const st0=(tr.start||0)*s, off=Math.min(tr.trim||0,buf.duration), dur=Math.min(buf.duration-off,len-st0); if(dur<=0.01) continue;
       for(let cyc=0;cyc<2;cyc++){ const src=oc.createBufferSource(); src.buffer=buf; src.connect(st.inp); src.start(cyc*len+st0,off,dur); } continue; }
-    const I=INST.get(tr.inst); if(!I) continue; if(I.set) await loadSet(I.set,loadOpts(I.set)).catch(()=>{});
+    const I=trackInst(tr); if(!I) continue; if(I.set) await loadSet(I.set,loadOpts(I.set)).catch(()=>{});
     for(let cyc=0;cyc<2;cyc++) for(const e of tr.events){ const t=(cyc*L+e.b)*s; if(t>=2*len) continue; const v=I.play(oc,st.inp,e.n,e.v,t); if(v && !v.oneShot) v.release(t+e.d*s); } }
   const buf=await oc.startRendering(), a=Math.round(len*sr), n=Math.round(len*sr);
   return [buf.getChannelData(0).slice(a,a+n),buf.getChannelData(1).slice(a,a+n)];
@@ -345,7 +345,7 @@ async function renderSongSpan(tracks,bpm,from,to,o={}){
     if(tr.kind==='audio'){ const buf=AUD.get(tr.id); if(!buf) continue; const off=Math.min(tr.trim||0,buf.duration);
       for(const a of songAudioSegs(tr)){ if(a.B+a.len<=b0||a.B>=to) continue; let t0=at(a.B), o2=off, dur=Math.min(buf.duration-off,a.len*s); if(t0<0){ o2-=t0; dur+=t0; t0=0; }
         if(dur<=0.01||o2>=buf.duration) continue; const src=oc.createBufferSource(); src.buffer=buf; src.connect(st.inp); src.start(t0,o2,dur); } continue; }
-    const I=INST.get(tr.inst); if(!I) continue; if(I.set) await loadSet(I.set,loadOpts(I.set)).catch(()=>{});
+    const I=trackInst(tr); if(!I) continue; if(I.set) await loadSet(I.set,loadOpts(I.set)).catch(()=>{});
     const fl=songFlat(tr); for(let i=songLB(fl,b0);i<fl.length&&fl[i].B<to;i++){ const e=fl[i], t=at(e.B), v=I.play(oc,st.inp,e.n,e.v,t); if(v&&!v.oneShot) v.release(t+e.d*s);
       if(performance.now()-tk>20){ await yieldMain(); tk=performance.now(); } } }
   const buf=await oc.startRendering(), a=Math.round(pre*sr), n=o.samples||Math.round((span+tail)*sr);

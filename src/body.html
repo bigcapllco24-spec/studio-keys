@@ -219,6 +219,14 @@
     </div>
   </div>
 
+  <div class="modal" id="sndDelModal" hidden>
+    <div class="modal-card" style="width:min(460px,100%)" role="alertdialog" aria-modal="true" aria-labelledby="sndDelH" aria-describedby="sndDelTxt">
+      <h2 id="sndDelH">Delete this sound?</h2>
+      <p id="sndDelTxt"></p>
+      <div class="row" style="justify-content:flex-end"><button class="btn small" type="button" id="sndDelGo">Delete</button><button class="btn small primary" type="button" id="sndDelKeep">Keep</button></div>
+    </div>
+  </div>
+
   <!-- PROFILE -->
   <aside class="panel profile" aria-labelledby="profH">
     <div class="panel-head"><h2 id="profH">Controller profile</h2><div class="row"><button class="btn small primary" type="button" id="testBtn">Run MIDI test</button><button class="btn small" type="button" id="connectBtn">Connect MIDI</button></div></div>

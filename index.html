@@ -451,6 +451,8 @@ details.dev code{font:12px var(--mono);color:var(--ink);background:var(--t1);pad
 .credits p{margin:0;max-width:110ch}
 .toast{position:fixed;right:18px;bottom:18px;max-width:min(420px,calc(100vw - 36px));background:var(--t1);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:8px;padding:11px 14px;font-size:14px;box-shadow:0 10px 30px rgba(0,0,0,.45);opacity:0;transform:translateY(8px);transition:opacity .2s,transform .2s;pointer-events:none;z-index:50}
 .toast.show{opacity:1;transform:none}
+.toast.act{pointer-events:auto;display:flex;align-items:center;gap:12px}
+.tinst.missing{border-color:var(--signal);color:var(--signal)}
 
 /* editing */
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;margin-left:10px}
@@ -910,6 +912,14 @@ input[type=range],input[type=checkbox]{accent-color:var(--accent)}
     <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="projModalH">
       <div class="row" style="justify-content:space-between"><h2 id="projModalH">Your songs</h2><div class="row"><button class="btn small primary" type="button" id="projNew2">New song</button><button class="btn small ghost" type="button" id="projClose">Close</button></div></div>
       <div class="pitems" id="projItems"></div>
+    </div>
+  </div>
+
+  <div class="modal" id="sndDelModal" hidden>
+    <div class="modal-card" style="width:min(460px,100%)" role="alertdialog" aria-modal="true" aria-labelledby="sndDelH" aria-describedby="sndDelTxt">
+      <h2 id="sndDelH">Delete this sound?</h2>
+      <p id="sndDelTxt"></p>
+      <div class="row" style="justify-content:flex-end"><button class="btn small" type="button" id="sndDelGo">Delete</button><button class="btn small primary" type="button" id="sndDelKeep">Keep</button></div>
     </div>
   </div>
 
@@ -3547,7 +3557,7 @@ $('#playBtn').onclick=()=>{ if(LOOP.state==='stopped') loopPlay(); else if(LOOP.
 
 function click(t,accent){ const c=A.ctx, o=osc(c,'sine',accent?1760:1175), g=env(c,t,accent?0.9:0.55,0.001,0.012); o.connect(g).connect(A.click); o.start(t); o.stop(t+0.08); }
 function scheduleEvent(tr,e,t,dur){
-  const inst=INST.get(tr.inst); if(!inst) return;
+  const inst=trackInst(tr); if(!inst) return;
   if(isKick(tr,e.n)){ const ducks=PROJ.tracks.filter(x=>x!==tr&&x.fx&&x.fx.duck>0&&trackAudible(x)).map(x=>[trackStrip(x),x.fx.duck]); if(ducks.length) duckAt(A.ctx,ducks,t); }
   let v; try{ v=inst.play(A.ctx,trackStrip(tr).inp,e.n,e.v,t); }catch(err){ return; }
   if(!v) return; LOOP.voices.add(v); const prevEnd=v.onEnd; v.onEnd=()=>{ LOOP.voices.delete(v); if(prevEnd) prevEnd(); };
@@ -3704,7 +3714,7 @@ function buildMidi(tracks,bpm,L,title){
   const PPQ=480, tempo=Math.round(60000000/bpm), out=[];
   out.push(midiTrack([{t:0,o:0,d:[0xFF,0x03,...vlq(strBytes(title).length),...strBytes(title)]},{t:0,o:1,d:[0xFF,0x51,0x03,(tempo>>16)&255,(tempo>>8)&255,tempo&255]},{t:0,o:2,d:[0xFF,0x58,0x04,4,2,24,8]},{t:L*PPQ,o:3,d:[0xFF,0x01,1,0x20]}]));
   let nextCh=0; const takeCh=()=>{ if(nextCh===9) nextCh++; return (nextCh++)%16; };
-  tracks.filter(t=>t.kind==='notes').forEach(tr=>{ const I=INST.get(tr.inst)||{}, drum=!!I.percussive&&!I.custom, ch=drum?9:takeCh();
+  tracks.filter(t=>t.kind==='notes').forEach(tr=>{ const I=trackInst(tr)||{}, drum=!!I.percussive&&!I.custom, ch=drum?9:takeCh();
     const ev=[{t:0,o:0,d:[0xFF,0x03,...vlq(strBytes(tr.name).length),...strBytes(tr.name)]}]; if(!drum) ev.push({t:0,o:1,d:[0xC0|ch,(I.gm||0)&127]});
     tr.events.forEach(e=>{ const t0=Math.round(e.b*PPQ), t1=Math.min(L*PPQ,t0+Math.max(10,Math.round(e.d*PPQ))), n=clamp(Math.round(e.n),0,127), v=clamp(Math.round(e.v*127),1,127); ev.push({t:t0,o:3,d:[0x90|ch,n,v]},{t:t1,o:2,d:[0x80|ch,n,0]}); });
     ev.push({t:L*PPQ,o:4,d:[0xFF,0x01,1,0x20]}); out.push(midiTrack(ev)); });
@@ -3734,7 +3744,7 @@ async function renderAudio(tracks,bpm,L,opts={}){
   for(const tr of tracks){ const st=strips.get(tr.id)||makeStrip(oc,bus,sends);
     if(tr.kind==='audio'){ const buf=AUD.get(tr.id); if(!buf) continue; const st0=(tr.start||0)*s, off=Math.min(tr.trim||0,buf.duration), dur=Math.min(buf.duration-off,len-st0); if(dur<=0.01) continue;
       for(let cyc=0;cyc<2;cyc++){ const src=oc.createBufferSource(); src.buffer=buf; src.connect(st.inp); src.start(cyc*len+st0,off,dur); } continue; }
-    const I=INST.get(tr.inst); if(!I) continue; if(I.set) await loadSet(I.set,loadOpts(I.set)).catch(()=>{});
+    const I=trackInst(tr); if(!I) continue; if(I.set) await loadSet(I.set,loadOpts(I.set)).catch(()=>{});
     for(let cyc=0;cyc<2;cyc++) for(const e of tr.events){ const t=(cyc*L+e.b)*s; if(t>=2*len) continue; const v=I.play(oc,st.inp,e.n,e.v,t); if(v && !v.oneShot) v.release(t+e.d*s); } }
   const buf=await oc.startRendering(), a=Math.round(len*sr), n=Math.round(len*sr);
   return [buf.getChannelData(0).slice(a,a+n),buf.getChannelData(1).slice(a,a+n)];
@@ -3753,7 +3763,7 @@ async function renderSongSpan(tracks,bpm,from,to,o={}){
     if(tr.kind==='audio'){ const buf=AUD.get(tr.id); if(!buf) continue; const off=Math.min(tr.trim||0,buf.duration);
       for(const a of songAudioSegs(tr)){ if(a.B+a.len<=b0||a.B>=to) continue; let t0=at(a.B), o2=off, dur=Math.min(buf.duration-off,a.len*s); if(t0<0){ o2-=t0; dur+=t0; t0=0; }
         if(dur<=0.01||o2>=buf.duration) continue; const src=oc.createBufferSource(); src.buffer=buf; src.connect(st.inp); src.start(t0,o2,dur); } continue; }
-    const I=INST.get(tr.inst); if(!I) continue; if(I.set) await loadSet(I.set,loadOpts(I.set)).catch(()=>{});
+    const I=trackInst(tr); if(!I) continue; if(I.set) await loadSet(I.set,loadOpts(I.set)).catch(()=>{});
     const fl=songFlat(tr); for(let i=songLB(fl,b0);i<fl.length&&fl[i].B<to;i++){ const e=fl[i], t=at(e.B), v=I.play(oc,st.inp,e.n,e.v,t); if(v&&!v.oneShot) v.release(t+e.d*s);
       if(performance.now()-tk>20){ await yieldMain(); tk=performance.now(); } } }
   const buf=await oc.startRendering(), a=Math.round(pre*sr), n=o.samples||Math.round((span+tail)*sr);
@@ -4416,7 +4426,7 @@ function renderTracks(){
         <button class="ib fxb${fxCount(t)?' on':''}${FXOPEN.has(t.id)?' open':''}" type="button" data-tfx="${t.id}" title="Effects and EQ for this track">FX${fxCount(t)?`<small>${fxCount(t)}</small>`:''}</button>
         <button class="ib ms${t.mute?' on':''}" type="button" data-mute="${t.id}" aria-pressed="${!!t.mute}" title="Mute">M</button>
         <button class="ib ms${t.solo?' on':''}" type="button" data-solo="${t.id}" aria-pressed="${!!t.solo}" title="Solo">S</button></div>
-      <div class="th2">${t.kind==='notes'?`<select class="select inline tinst" data-tinst="${t.id}" aria-label="Instrument for ${esc(t.name)}">${instOptions()}</select>`:`<select class="select inline tinst" data-tonotes="${t.id}" aria-label="Turn ${esc(t.name)} into notes"><option value="">♪ Turn into notes…</option><option value="melody">Melody</option><option value="bass">Bassline</option><option value="chords">Chords</option></select>`}
+      <div class="th2">${t.kind==='notes'?`<select class="select inline tinst${instMissing(t)?' missing':''}" data-tinst="${t.id}" aria-label="Instrument for ${esc(t.name)}"${instMissing(t)?' title="This sound isn’t in this browser any more, so the track plays a built-in sound. Pick any sound to replace it."':''}>${instMissing(t)?`<option value="${esc(t.inst||'')}">${esc(missingLabel(t))}</option>`:''}${instOptions()}</select>`:`<select class="select inline tinst" data-tonotes="${t.id}" aria-label="Turn ${esc(t.name)} into notes"><option value="">♪ Turn into notes…</option><option value="melody">Melody</option><option value="bass">Bassline</option><option value="chords">Chords</option></select>`}
         <input class="tvol" type="range" min="0" max="100" value="${Math.round(t.vol*100)}" data-vol="${t.id}" aria-label="${esc(t.name)} volume" title="Volume"></div>
       <div class="th3"><span class="trole">${ROLE_NAME[t.role]||'Part'} · ${t.kind==='audio'?'audio':t.events.length+' notes'}</span>
         <span class="row" style="gap:4px">${t.kind==='notes'?`<button class="lk ed-l" type="button" data-edit="${t.id}">✎ Edit notes</button>`:''}<button class="lk" type="button" data-dup="${t.id}" title="Duplicate track">Copy</button><button class="lk del-l" type="button" data-tdel="${t.id}">Delete</button></span></div>
@@ -4424,7 +4434,7 @@ function renderTracks(){
     ${song?songLaneHTML(t):`<canvas class="troll" data-roll="${t.id}" aria-label="${esc(t.name)} clip" title="${t.kind==='audio'?'Drag to move · Shift+drag to trim the start':'Click to edit notes'}"></canvas>`}
     ${FXOPEN.has(t.id)?fxPanel(t):''}
   </div>`).join('');
-  PROJ.tracks.forEach(t=>{ const s=box.querySelector(`[data-tinst="${t.id}"]`); if(s) s.value=t.inst; });
+  PROJ.tracks.forEach(t=>{ const s=box.querySelector(`[data-tinst="${t.id}"]`); if(s) s.value=t.inst||""; });
   if(ED.tid && !PROJ.tracks.find(t=>t.id===ED.tid)) closeEditor();
   drawRolls(); drawRuler(); renderFaders(); if(VIEW==='mixer') renderMixerView(); if(ED.tid){ drawEditor(); edPatUI(); }
   songRender(); songRefocus(songFk);
@@ -4446,7 +4456,7 @@ function drawRolls(){
     t.events.forEach(e=>{ const x=mod(e.b,L)/L*w, y=h-5-((e.n-lo)/rngN)*(h-12); g.globalAlpha=0.45+0.55*e.v; g.fillRect(x,y-2,Math.max(2,e.d/L*w-1),4); }); g.globalAlpha=1; });
 }
 $('#tracks').addEventListener('change',e=>{ if(e.target.closest('[data-tfxk]')){ saveProject(); const b=document.querySelector(`[data-tfx="${e.target.closest('[data-tfxk]').dataset.tfxk.split(':')[0]}"]`); return; }
-  const ad=e.target.closest('[data-tfxadd]'); if(ad){ const t=PROJ.tracks.find(x=>x.id===ad.dataset.tfxadd), k=ad.value; if(t&&k){ t.fx=t.fx||{}; t.fx[k]=TFX_DEF[k].def; ensureAudio(); refreshTrackGains(); saveProject(); renderTracks(); } return; } const s=e.target.closest('[data-tinst]'); if(s){ const t=PROJ.tracks.find(x=>x.id===s.dataset.tinst); const I=INST.get(s.value); if(I.set) loadSet(I.set,loadOpts(I.set)).catch(()=>{}); if(t.name===(INST.get(t.inst)||{}).name) t.name=I.name; t.inst=s.value; saveProject(); renderTracks(); } });
+  const ad=e.target.closest('[data-tfxadd]'); if(ad){ const t=PROJ.tracks.find(x=>x.id===ad.dataset.tfxadd), k=ad.value; if(t&&k){ t.fx=t.fx||{}; t.fx[k]=TFX_DEF[k].def; ensureAudio(); refreshTrackGains(); saveProject(); renderTracks(); } return; } const s=e.target.closest('[data-tinst]'); if(s){ const t=PROJ.tracks.find(x=>x.id===s.dataset.tinst); const I=INST.get(s.value); if(!t||!I) return; if(I.set) loadSet(I.set,loadOpts(I.set)).catch(()=>{}); if(t.name===(INST.get(t.inst)||GONE[t.inst]||{}).name) t.name=I.name; t.inst=s.value; saveProject(); renderTracks(); } });
 $('#tracks').addEventListener('input',e=>{ const fk=e.target.closest('[data-tfxk]'); if(fk){ const [id,k]=fk.dataset.tfxk.split(':'), t=PROJ.tracks.find(x=>x.id===id), d=TFX_DEF[k]; if(!t) return; t.fx=t.fx||{};
     const v=+fk.value; t.fx[k]=d.log?fxLog(d,v):Math.round((d.min+(d.max-d.min)*v/1000)*100)/100; if(k==='pan'&&Math.abs(t.fx.pan)<0.04) t.fx.pan=0;
     const lbl=document.querySelector(`[data-tfxv="${CSS.escape(fk.dataset.tfxk)}"]`); if(lbl) lbl.textContent=fxShow(k,t.fx[k]); ensureAudio(); refreshTrackGains(); return; } const n=e.target.closest('[data-tname]'); if(n){ const t=PROJ.tracks.find(x=>x.id===n.dataset.tname); t.name=n.value.slice(0,40); saveProject(); if(ED.tid===t.id) $('#edTitle').textContent=t.name; } });
@@ -4559,7 +4569,7 @@ function drawEditor(){
   t.events.forEach(e=>{ const x=G.drum?G.K+Math.round(e.b*4)*G.cw+G.cw/2:G.K+e.b*G.bw+1, hh=Math.max(2,e.v*(vh-6)); g.fillStyle=ED.sel.has(e)?ink:t.color; g.globalAlpha=ED.sel.size&&!ED.sel.has(e)?0.45:1; g.fillRect(x-1.5,vy+vh-hh,3,hh); g.fillRect(x-3,vy+vh-hh,7,2); g.globalAlpha=1; });
   if(ED.box){ const b=ED.box; g.strokeStyle=cssVar('--accent'); g.setLineDash([4,3]); g.strokeRect(Math.min(b.x0,b.x1)+0.5,Math.min(b.y0,b.y1)+0.5,Math.abs(b.x1-b.x0),Math.abs(b.y1-b.y0)); g.setLineDash([]); g.fillStyle='rgba(255,255,255,.07)'; g.fillRect(Math.min(b.x0,b.x1),Math.min(b.y0,b.y1),Math.abs(b.x1-b.x0),Math.abs(b.y1-b.y0)); }
 }
-function previewNote(t,n){ const c=ensureAudio(); if(!c) return; const I=INST.get(t.inst); if(!I) return; try{ const v=I.play(c,trackStrip(t).inp,n,0.8,c.currentTime); if(v&&!v.oneShot) v.release(c.currentTime+0.25); }catch(e){} }
+function previewNote(t,n){ const c=ensureAudio(); if(!c) return; const I=trackInst(t); if(!I) return; try{ const v=I.play(c,trackStrip(t).inp,n,0.8,c.currentTime); if(v&&!v.oneShot) v.release(c.currentTime+0.25); }catch(e){} }
 function edCopy(){ const t=edTrack(); if(!t||!ED.sel.size) return false; const ev=[...ED.sel], b0=Math.min(...ev.map(e=>e.b)), end=Math.max(...ev.map(e=>e.b+e.d));
   ED.clip={tid:t.id,notes:ev.map(e=>({b:e.b-b0,d:e.d,n:e.n,v:e.v})),span:Math.max(ED.grid,Math.ceil((end-b0)/1-1e-6)*1),at:b0}; return true; }
 function edPaste(at){ const t=edTrack(); if(!t||!ED.clip) return; let L=PROJ.bars*4; let base=at!=null?at:ED.clip.at+ED.clip.span; if(base>=L){ if(PROJ.bars<16){ toast('No room after the end of the song, so I doubled its length first'); const oldL=L; undoBoundary(); setBars(PROJ.bars*2); ED.oneStep=true; /* the longer loop and the pasted notes are one Undo step (UX-7) */ L=PROJ.bars*4; t.events=t.events.filter(e=>e.b<oldL); } else { toast('The song is already 16 bars long. Move the playhead or select less.'); return; } } ED.clip.at=base;
@@ -4649,7 +4659,7 @@ function paintStep(t,n,s,P){ const i=t.events.findIndex(x=>x.n===n&&Math.round(x
 
 /* ----- mixer view ----- */
 function renderMixerView(){
-  const ch=[['keys','Keys (live)',zoneInst('keys').name,TC.accent],['pads','Pads (live)',zoneInst('pads').name,TC.signal],...PROJ.tracks.map(t=>[t.id,t.name,t.kind==='audio'?'Recorded audio':(INST.get(t.inst)||{}).name||'',t.color]),['master','Master','After effects','#ece7dd']];
+  const ch=[['keys','Keys (live)',zoneInst('keys').name,TC.accent],['pads','Pads (live)',zoneInst('pads').name,TC.signal],...PROJ.tracks.map(t=>[t.id,t.name,t.kind==='audio'?'Recorded audio':instMissing(t)?missingLabel(t):(INST.get(t.inst)||{}).name||'',t.color]),['master','Master','After effects','#ece7dd']];
   $('#mixerView').innerHTML=`<div class="mixer">${ch.map(([id,nm,sub,col])=>{ const cfg=chCfg(id); return `<div class="mstrip" style="--c:${col}"><div class="mname"><span class="tsw"></span><b>${esc(nm)}</b><span>${esc(sub)}</span></div>${stripControls(id,cfg,{solo:!MIX[id],name:nm})}</div>`; }).join('')}</div>`;
 }
 
@@ -4708,7 +4718,7 @@ async function newSong(name){ await saveNamed(true); loopStop(); PREVIEW=null; c
 /* the copy starts its own undo history: Undo in the copy never reaches back into the original (QA, 16 Nov) */
 async function saveCopy(){ clearTimeout(projAutoT); await saveNamed(true); const v=Object.assign({},SONG.view); PROJ=Object.assign(serialize(PROJ),{id:'p'+Date.now().toString(36),name:PROJ.name+' (copy)'}); SONG.view=v; songViewSave(); SONG.ver++;
   store.set('project',serialize(PROJ)); if(typeof undoReset==='function') undoReset(); renderTracks(); await saveNamed(); }
-function preloadTracks(){ PROJ.tracks.forEach(t=>{ const I=INST.get(t.inst); if(I&&I.set) loadSet(I.set,loadOpts(I.set)).catch(()=>{}); }); }
+function preloadTracks(){ PROJ.tracks.forEach(t=>{ const I=t.kind==='notes'?trackInst(t):null; if(I&&I.set) loadSet(I.set,loadOpts(I.set)).catch(()=>{}); }); }
 async function openSongs(){
   const m=$('#projModal'); m.hidden=false; let list=[]; try{ list=await IDB.all('projects'); }catch(e){} list.sort((a,b)=>b.savedAt-a.savedAt);
   $('#projItems').innerHTML=list.length?list.map(p=>`<div class="pitem${p.key===PROJ.id?' cur':''}"><div><b>${esc(p.name)}</b><span>${p.bpm} BPM · ${p.song?esc(p.song):(p.bars||4)+' bars'} · ${p.tracks??(p.proj.tracks||[]).length} tracks · ${new Date(p.savedAt).toLocaleString([], {dateStyle:'medium',timeStyle:'short'})}</span></div><div class="row"><button class="btn small primary" type="button" data-open="${esc(p.key)}">${p.key===PROJ.id?'Open (current)':'Open'}</button><button class="btn small ghost" type="button" data-pdel="${esc(p.key)}">Delete</button></div></div>`).join(''):'<div class="custom-empty">No saved songs yet. Your current song saves automatically as you work.</div>';
@@ -6375,20 +6385,84 @@ function makeCustomInst(meta,data){
 }
 function registerInst(inst){ INST.set(inst.id,inst); if(!ORDER.includes(inst.id)) ORDER.push(inst.id); }
 async function loadCustom(){
-  const keep=[];
+  const keep=[], ids=new Set(CUSTOM.map(m=>m.id));
   for(const m of CUSTOM){
     let data=null;
-    if(m.kind==='sampler'){ try{ const r=await IDB.get(m.id); if(r&&r.data) data=r.data; }catch(e){} if(!data) continue; }
-    const inst=makeCustomInst(m,data); if(inst){ registerInst(inst); keep.push(m); }
+    if(m.kind==='sampler'){ try{ const r=await IDB.get(m.id); if(r&&r.data) data=r.data; }catch(e){} if(!data){ rememberGone(m); continue; } }
+    const inst=makeCustomInst(m,data); if(inst){ registerInst(inst); keep.push(m); } else rememberGone(m);
   }
   CUSTOM=keep; persistCustom(); renderRack();
+  if(typeof renderTracks==='function'&&PROJ.tracks.some(t=>ids.has(t.inst))){ FALLBACK_CACHE.clear(); renderTracks(); } /* track menus that were waiting for a saved sampler (UX-25) */
 }
-function deleteCustom(id){
-  const m=CUSTOM.find(x=>x.id===id); if(!m) return;
-  CUSTOM=CUSTOM.filter(x=>x.id!==id); persistCustom(); INST.delete(id); ORDER.splice(ORDER.indexOf(id),1);
+/* ---------- UX-25: deleting a sound asks first when a song uses it, can be undone, and a missing sound never means silence ---------- */
+/* names of deleted Lab sounds (id → name, label, one-shot), so a track can still say what it used to play */
+let GONE=store.get('customGone',{});
+function rememberGone(m){ GONE[m.id]={name:m.name,label:m.label||'',percussive:!!m.percussive}; const k=Object.keys(GONE); if(k.length>60) delete GONE[k[0]]; store.set('customGone',GONE); }
+function forgetGone(id){ if(GONE[id]){ delete GONE[id]; store.set('customGone',GONE); } }
+/* the built-in sound a track plays while its own sound is missing: the song's style/artist default for its role (like partInst),
+   else Sub Bass / Pad / Grand Piano / the acoustic kit. The saved song keeps its old sound id until the user picks a new one. */
+const FALLBACK_CACHE=new Map();
+function fallbackInstId(t,p,g){
+  p=p||PROJ; g=g||GONE[t.inst]||{}; const key=[t.inst,t.role,p.style||'',p.ref||'',g.label||'',g.percussive?1:0].join('|'); if(FALLBACK_CACHE.has(key)) return FALLBACK_CACHE.get(key);
+  const S=(typeof STYLES!=='undefined'&&STYLES[p.style])||{}, A=p.ref&&typeof findArtist==='function'?findArtist(p.ref):null, snd=(A&&A.sounds)||{}, lbl=(g.label||g.name||'');
+  const role=/^(drums|hats|perc)$/.test(t.role)||g.percussive?'drums':t.role==='bass'||/bass/i.test(lbl)?'bass':t.role==='chords'||/pad|chord/i.test(lbl)?'chords':'melody';
+  const pick={drums:[snd.kit,S.kit,'kitAcoustic'],bass:[snd.bass,S.bass,'subbass'],chords:[snd.chords,S.chords,'pad'],melody:[snd.lead,S.lead,'piano']}[role];
+  const id=pick.find(x=>x&&INST.has(x)&&!INST.get(x).custom)||'piano'; FALLBACK_CACHE.set(key,id); return id;
+}
+/* every place that plays, renders or exports a track's notes asks this instead of INST.get(t.inst) */
+function trackInst(t){ return INST.get(t.inst)||INST.get(fallbackInstId(t)); }
+function instMissing(t){ return !!t&&t.kind==='notes'&&!INST.has(t.inst); }
+function missingLabel(t){ const fb=INST.get(fallbackInstId(t)), c=CUSTOM.find(x=>x.id===t.inst), g=GONE[t.inst];
+  if(c) return `${c.name} (loading…)`; return `${g?g.name:'Sound not found'} (missing) → ${fb?fb.name:'Grand Piano'}`; }
+/* the saved songs (and the open one, which may not be saved yet) whose tracks play this sound */
+async function songsUsing(id){
+  let list=[]; try{ list=await IDB.all('projects'); }catch(e){}
+  const out=[], seen=new Set([PROJ.id]), uses=p=>((p&&p.tracks)||[]).filter(t=>t.kind==='notes'&&t.inst===id);
+  if(uses(PROJ).length) out.push({name:PROJ.name,proj:PROJ,tracks:uses(PROJ)});
+  for(const r of list){ if(!r||seen.has(r.key)) continue; seen.add(r.key); const u=uses(r.proj); if(u.length) out.push({name:r.name||(r.proj&&r.proj.name)||'Untitled',proj:r.proj,tracks:u}); }
+  return out;
+}
+function askDeleteSound(m,used){ return new Promise(res=>{
+  const md=$('#sndDelModal'), n=used.length, names=used.slice(0,2).map(u=>`“${u.name}”`).join(', ')+(n>2?'…':''), prev=document.activeElement;
+  const fb=[...new Set(used.flatMap(u=>u.tracks.map(t=>(INST.get(fallbackInstId(t,u.proj,m))||{}).name)).filter(Boolean))];
+  $('#sndDelTxt').textContent=`“${m.name}” is used in ${n} song${n>1?'s':''} (${names}). Delete it? Those tracks will switch to ${fb.join(' / ')||'a built-in sound'}.`;
+  md.hidden=false; $('#sndDelKeep').focus();
+  const done=ok=>{ md.hidden=true; md.onclick=null; document.removeEventListener('keydown',key,true); if(prev&&prev.focus) try{ prev.focus(); }catch(e){} res(ok); };
+  const key=e=>{ if(e.key==='Escape'){ e.preventDefault(); e.stopPropagation(); done(false); } };
+  document.addEventListener('keydown',key,true);
+  md.onclick=e=>{ if(e.target===md||e.target.closest('#sndDelKeep')) done(false); else if(e.target.closest('#sndDelGo')) done(true); };
+}); }
+/* a toast with an Undo button; the deleted sound stays in memory until it goes */
+function toastUndo(msg,fn,ms,onGone){
+  const t=$('#toast'), sp=document.createElement('span'), b=document.createElement('button'); let over=false;
+  sp.textContent=msg; b.type='button'; b.className='btn small'; b.textContent='Undo'; t.textContent=''; t.append(sp,b); t.classList.add('show','act');
+  const end=()=>{ if(over) return; over=true; t.classList.remove('act'); if(onGone) onGone(); };
+  b.onclick=()=>{ end(); fn(); };
+  clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.classList.remove('show'),ms); setTimeout(end,ms+250);
+}
+let SND_UNDO=null;
+async function deleteCustom(id,o={}){
+  let m=CUSTOM.find(x=>x.id===id); if(!m||!$('#sndDelModal').hidden) return;
+  if(!o.force){ const used=await songsUsing(id); if(used.length&&!(await askDeleteSound(m,used))){ toast(`Kept “${m.name}”`); return; } }
+  const ci=CUSTOM.findIndex(x=>x.id===id); if(ci<0) return; m=CUSTOM[ci];
+  let rec=null; if(m.kind==='sampler'){ try{ rec=await IDB.get(id); }catch(e){} if(!CUSTOM.includes(m)) return; }
+  const oi=ORDER.indexOf(id), inst=INST.get(id), zones={keys:ZONES.keys===id,pads:ZONES.pads===id}, cj=CUSTOM.indexOf(m);
+  CUSTOM.splice(cj,1); persistCustom(); INST.delete(id); if(oi>=0) ORDER.splice(oi,1);
   if(m.kind==='sampler') IDB.del(id).catch(()=>{});
-  if(ZONES.keys===id) setZone('keys','piano'); if(ZONES.pads===id) setZone('pads','kitAcoustic');
-  renderRack(); toast(`Deleted “${m.name}”`);
+  rememberGone(m); FALLBACK_CACHE.clear();
+  if(zones.keys) setZone('keys','piano'); if(zones.pads) setZone('pads','kitAcoustic');
+  renderRack(); if(typeof renderTracks==='function'){ renderTracks(); preloadTracks(); }
+  const u={m,rec,inst,ci:cj,oi,zones}; SND_UNDO=u;
+  toastUndo(`Deleted “${m.name}”`,()=>restoreCustom(u),8000,()=>{ if(SND_UNDO===u) SND_UNDO=null; });
+}
+function restoreCustom(u){
+  if(SND_UNDO!==u) return; SND_UNDO=null; const id=u.m.id; if(CUSTOM.some(x=>x.id===id)) return;
+  CUSTOM.splice(Math.min(u.ci,CUSTOM.length),0,u.m); persistCustom();
+  if(u.rec) IDB.put(id,u.rec).catch(()=>toast('Couldn’t save the sample again in this browser, so it lasts until you close the page.'));
+  if(u.inst){ INST.set(id,u.inst); if(!ORDER.includes(id)) ORDER.splice(u.oi<0?ORDER.length:Math.min(u.oi,ORDER.length),0,id); }
+  forgetGone(id); FALLBACK_CACHE.clear();
+  if(u.zones.keys) setZone('keys',id); if(u.zones.pads) setZone('pads',id);
+  renderRack(); if(typeof renderTracks==='function') renderTracks(); toast(`“${u.m.name}” is back`);
 }
 
 /* ---------- Sound Lab ---------- */
