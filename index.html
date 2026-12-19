@@ -1640,7 +1640,7 @@ const store={
   set(k,v){ try{ localStorage.setItem('studiokeys.'+k,JSON.stringify(v)); }catch(e){} }
 };
 let toastTimer=0;
-function toast(msg){ const t=$('#toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.classList.remove('show'),3200); }
+function toast(msg){ const t=$('#toast'); t.textContent=msg; t.classList.remove('act'); t.classList.add('show'); clearTimeout(toastTimer); toastTimer=setTimeout(()=>{ t.classList.remove('show'); if(typeof toastIdle==='function') toastIdle(); },3200); } /* toastIdle (store.js) brings back a pending Undo toast (UX-25) */
 function cssVar(n){ return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
 /* colour theme: emerald (default), velvet, sapphire. TC caches the colours canvases need. */
 const TC={};
@@ -4426,7 +4426,7 @@ function renderTracks(){
         <button class="ib fxb${fxCount(t)?' on':''}${FXOPEN.has(t.id)?' open':''}" type="button" data-tfx="${t.id}" title="Effects and EQ for this track">FX${fxCount(t)?`<small>${fxCount(t)}</small>`:''}</button>
         <button class="ib ms${t.mute?' on':''}" type="button" data-mute="${t.id}" aria-pressed="${!!t.mute}" title="Mute">M</button>
         <button class="ib ms${t.solo?' on':''}" type="button" data-solo="${t.id}" aria-pressed="${!!t.solo}" title="Solo">S</button></div>
-      <div class="th2">${t.kind==='notes'?`<select class="select inline tinst${instMissing(t)?' missing':''}" data-tinst="${t.id}" aria-label="Instrument for ${esc(t.name)}"${instMissing(t)?` title="${esc(missingLabel(t))}. This sound isn’t in this browser any more, so the track plays a built-in sound until you pick one."`:''}>${instMissing(t)?`<option value="${esc(t.inst||'')}">${esc(missingLabel(t))}</option>`:''}${instOptions()}</select>`:`<select class="select inline tinst" data-tonotes="${t.id}" aria-label="Turn ${esc(t.name)} into notes"><option value="">♪ Turn into notes…</option><option value="melody">Melody</option><option value="bass">Bassline</option><option value="chords">Chords</option></select>`}
+      <div class="th2">${t.kind==='notes'?`<select class="select inline tinst${instMissing(t)?' missing':''}" data-tinst="${t.id}" aria-label="Instrument for ${esc(t.name)}"${instMissing(t)?` title="${esc(missingLabel(t))}. This sound isn’t in this browser any more, so the track plays a built-in sound until you pick one."`:''}>${instMissing(t)?`<option value="${esc(t.inst||'')}">${esc(missingLabel(t,1))}</option>`:''}${instOptions()}</select>`:`<select class="select inline tinst" data-tonotes="${t.id}" aria-label="Turn ${esc(t.name)} into notes"><option value="">♪ Turn into notes…</option><option value="melody">Melody</option><option value="bass">Bassline</option><option value="chords">Chords</option></select>`}
         <input class="tvol" type="range" min="0" max="100" value="${Math.round(t.vol*100)}" data-vol="${t.id}" aria-label="${esc(t.name)} volume" title="Volume"></div>
       <div class="th3"><span class="trole">${ROLE_NAME[t.role]||'Part'} · ${t.kind==='audio'?'audio':t.events.length+' notes'}</span>
         <span class="row" style="gap:4px">${t.kind==='notes'?`<button class="lk ed-l" type="button" data-edit="${t.id}">✎ Edit notes</button>`:''}<button class="lk" type="button" data-dup="${t.id}" title="Duplicate track">Copy</button><button class="lk del-l" type="button" data-tdel="${t.id}">Delete</button></span></div>
@@ -6405,15 +6405,19 @@ const FALLBACK_CACHE=new Map();
 function fallbackInstId(t,p,g){
   p=p||PROJ; g=g||GONE[t.inst]||{}; const key=[t.inst,t.role,p.style||'',p.ref||'',g.label||'',g.percussive?1:0].join('|'); if(FALLBACK_CACHE.has(key)) return FALLBACK_CACHE.get(key);
   const S=(typeof STYLES!=='undefined'&&STYLES[p.style])||{}, A=p.ref&&typeof findArtist==='function'?findArtist(p.ref):null, snd=(A&&A.sounds)||{}, lbl=(g.label||g.name||'');
-  const role=/^(drums|hats|perc)$/.test(t.role)||g.percussive?'drums':t.role==='bass'||/bass/i.test(lbl)?'bass':t.role==='chords'||/pad|chord/i.test(lbl)?'chords':'melody';
+  /* the track's role decides first (a one-shot Lab hit on a Melody track gets the melody sound, not a kit, QA 19 Dec);
+     only drum roles, or a role-less track whose lost sound was a one-shot, get a kit; role-less tracks otherwise go by the sound's label */
+  const r=t.role, role=/^(drums|hats|perc)$/.test(r)?'drums':r==='bass'?'bass':r==='chords'?'chords':/^(melody|voice)$/.test(r)?'melody'
+    :g.percussive?'drums':/bass/i.test(lbl)?'bass':/pad|chord/i.test(lbl)?'chords':'melody';
   const pick={drums:[snd.kit,S.kit,'kitAcoustic'],bass:[snd.bass,S.bass,'subbass'],chords:[snd.chords,S.chords,'pad'],melody:[snd.lead,S.lead,'piano']}[role];
   const id=pick.find(x=>x&&INST.has(x)&&!INST.get(x).custom)||'piano'; FALLBACK_CACHE.set(key,id); return id;
 }
 /* every place that plays, renders or exports a track's notes asks this instead of INST.get(t.inst) */
 function trackInst(t){ return INST.get(t.inst)||INST.get(fallbackInstId(t)); }
 function instMissing(t){ return !!t&&t.kind==='notes'&&!INST.has(t.inst); }
-function missingLabel(t){ const fb=INST.get(fallbackInstId(t)), c=CUSTOM.find(x=>x.id===t.inst), g=GONE[t.inst];
-  if(c) return `${c.name} (loading…)`; return `Missing → ${fb?fb.name:'Grand Piano'} (was ${g?g.name:'a sound from another browser'})`; }
+/* short = what fits in the track menu ("Missing → Sub Bass"); the full text (with "was …") goes in its tooltip and the mixer */
+function missingLabel(t,short){ const fb=INST.get(fallbackInstId(t)), c=CUSTOM.find(x=>x.id===t.inst), g=GONE[t.inst];
+  if(c) return `${c.name} (loading…)`; const s=`Missing → ${fb?fb.name:'Grand Piano'}`; return short?s:`${s} (was ${g?g.name:'a sound from another browser'})`; }
 /* the saved songs (and the open one, which may not be saved yet) whose tracks play this sound */
 async function songsUsing(id){
   let list=[]; try{ list=await IDB.all('projects'); }catch(e){}
@@ -6428,41 +6432,69 @@ function askDeleteSound(m,used){ return new Promise(res=>{
   $('#sndDelTxt').textContent=`“${m.name}” is used in ${n} song${n>1?'s':''} (${names}). Delete it? Those tracks will switch to ${fb.join(' / ')||'a built-in sound'}.`;
   md.hidden=false; $('#sndDelKeep').focus();
   const done=ok=>{ md.hidden=true; md.onclick=null; document.removeEventListener('keydown',key,true); if(prev&&prev.focus) try{ prev.focus(); }catch(e){} res(ok); };
-  const key=e=>{ if(e.key==='Escape'){ e.preventDefault(); e.stopPropagation(); done(false); } };
+  /* Escape keeps; Tab and Shift+Tab stay inside the dialog (Delete ↔ Keep) */
+  const key=e=>{ if(e.key==='Escape'){ e.preventDefault(); e.stopPropagation(); done(false); return; }
+    if(e.key==='Tab'){ const f=[...md.querySelectorAll('button')], i=f.indexOf(document.activeElement); e.preventDefault(); e.stopPropagation();
+      f[i<0?0:(i+(e.shiftKey?f.length-1:1))%f.length].focus(); } };
   document.addEventListener('keydown',key,true);
   md.onclick=e=>{ if(e.target===md||e.target.closest('#sndDelKeep')) done(false); else if(e.target.closest('#sndDelGo')) done(true); };
 }); }
-/* a toast with an Undo button; the deleted sound stays in memory until it goes */
-function toastUndo(msg,fn,ms,onGone){
-  const t=$('#toast'), sp=document.createElement('span'), b=document.createElement('button'); let over=false;
-  sp.textContent=msg; b.type='button'; b.className='btn small'; b.textContent='Undo'; t.textContent=''; t.append(sp,b); t.classList.add('show','act');
-  const end=()=>{ if(over) return; over=true; t.classList.remove('act'); if(onGone) onGone(); };
-  b.onclick=()=>{ if(over) return; fn(); end(); };
-  clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.classList.remove('show'),ms); setTimeout(end,ms+250);
+/* ----- the Undo toast for deleted sounds (fix 1, QA 19 Dec) -----
+   SND_UNDO holds every delete that can still be undone, newest last. Each one has its own full window (SND_UNDO_MS) and only
+   becomes final when its own timer ends, so a second delete, or any other toast that replaces this one, never cuts it short.
+   Undo brings back the newest; an older one stays restorable until its own timer ends (the toast then offers it).
+   Another toast can replace the Undo toast for a moment: plain toast() drops the clickable state, and when it fades (toastIdle)
+   the Undo toast comes back if a delete is still waiting. */
+let SND_UNDO=[], SND_UNDO_MS=8000, SND_TOAST=null;
+function sndUndoShow(pre,focus){
+  const t=$('#toast'), top=SND_UNDO[SND_UNDO.length-1]; if(!top) return;
+  const mine=SND_TOAST&&SND_TOAST.isConnected, hadFocus=mine&&t.contains(document.activeElement);
+  const rest=SND_UNDO.slice(0,-1).reverse().map(u=>`“${u.m.name}”`), sp=document.createElement('span'), b=document.createElement('button');
+  sp.textContent=(pre?pre+' · ':'')+`Deleted “${top.m.name}”`+(rest.length?` (and ${rest.join(', ')})`:'');
+  b.type='button'; b.className='btn small'; b.textContent='Undo'; b.setAttribute('aria-label',`Undo: bring back “${top.m.name}”`); b.onclick=()=>restoreCustom(top);
+  t.textContent=''; t.append(sp,b); t.classList.add('show','act'); SND_TOAST=sp; clearTimeout(toastTimer); /* an older toast's fade timer must not hide this one */
+  if(focus||hadFocus) try{ b.focus({preventScroll:true}); }catch(e){}
 }
-let SND_UNDO=null;
+/* the toast goes away: only touch #toast while it still shows this Undo toast, and give focus back to the sounds if it was on Undo */
+function sndUndoHide(){
+  const t=$('#toast'); if(!(SND_TOAST&&SND_TOAST.isConnected)) return; const hadFocus=t.contains(document.activeElement);
+  t.classList.remove('show','act'); SND_TOAST=null; if(hadFocus) sndFocusBack();
+}
+function sndFocusBack(gi){ const d=[...document.querySelectorAll('#customGrid .del')], el=d[Math.min(gi??sndFocusBack.gi??0,d.length-1)]||$('#soundSearch'); try{ el&&el.focus({preventScroll:true}); }catch(e){} }
+/* a delete's own window ended: it is final now (the sound is already out of the rack and storage; this drops the in-memory copy) */
+function sndUndoDrop(u){
+  const i=SND_UNDO.indexOf(u); if(i<0) return; SND_UNDO.splice(i,1);
+  if(SND_TOAST&&SND_TOAST.isConnected){ if(SND_UNDO.length) sndUndoShow(); else sndUndoHide(); }
+}
+/* core.js toast() calls this when a plain toast fades: bring the Undo toast back while a delete can still be undone (at least 1.5 s left) */
+function toastIdle(){ const top=SND_UNDO[SND_UNDO.length-1]; if(top&&top.until-Date.now()>1500) sndUndoShow(); }
 async function deleteCustom(id,o={}){
   let m=CUSTOM.find(x=>x.id===id); if(!m||!$('#sndDelModal').hidden) return;
   if(!o.force){ const used=await songsUsing(id); if(used.length&&!(await askDeleteSound(m,used))){ toast(`Kept “${m.name}”`); return; } }
   const ci=CUSTOM.findIndex(x=>x.id===id); if(ci<0) return; m=CUSTOM[ci];
   let rec=null; if(m.kind==='sampler'){ try{ rec=await IDB.get(id); }catch(e){} if(!CUSTOM.includes(m)) return; }
   const oi=ORDER.indexOf(id), inst=INST.get(id), zones={keys:ZONES.keys===id,pads:ZONES.pads===id}, cj=CUSTOM.indexOf(m);
+  const gi=[...document.querySelectorAll('#customGrid .del')].findIndex(x=>x.dataset.del===id), ae=document.activeElement;
+  const lost=!ae||ae===document.body||(ae.dataset&&ae.dataset.del===id)||$('#toast').contains(ae); /* focus would drop: send it to Undo */
   CUSTOM.splice(cj,1); persistCustom(); INST.delete(id); if(oi>=0) ORDER.splice(oi,1);
   if(m.kind==='sampler') IDB.del(id).catch(()=>{});
   rememberGone(m); FALLBACK_CACHE.clear();
   if(zones.keys) setZone('keys','piano'); if(zones.pads) setZone('pads','kitAcoustic');
   renderRack(); if(typeof renderTracks==='function'){ renderTracks(); preloadTracks(); }
-  const u={m,rec,inst,ci:cj,oi,zones}; SND_UNDO=u;
-  toastUndo(`Deleted “${m.name}”`,()=>restoreCustom(u),8000,()=>{ if(SND_UNDO===u) SND_UNDO=null; });
+  const u={m,rec,inst,ci:cj,oi,zones,until:Date.now()+SND_UNDO_MS}; u.timer=setTimeout(()=>sndUndoDrop(u),SND_UNDO_MS);
+  SND_UNDO.push(u); sndFocusBack.gi=Math.max(0,gi); sndUndoShow('',lost);
 }
 function restoreCustom(u){
-  if(SND_UNDO!==u) return; SND_UNDO=null; const id=u.m.id; if(CUSTOM.some(x=>x.id===id)) return;
+  const k=SND_UNDO.indexOf(u); if(k<0) return; SND_UNDO.splice(k,1); clearTimeout(u.timer); const id=u.m.id; if(CUSTOM.some(x=>x.id===id)) return;
+  const hadFocus=$('#toast').contains(document.activeElement);
   CUSTOM.splice(Math.min(u.ci,CUSTOM.length),0,u.m); persistCustom();
   if(u.rec) IDB.put(id,u.rec).catch(()=>toast('Couldn’t save the sample again in this browser, so it lasts until you close the page.'));
   if(u.inst){ INST.set(id,u.inst); if(!ORDER.includes(id)) ORDER.splice(u.oi<0?ORDER.length:Math.min(u.oi,ORDER.length),0,id); }
   forgetGone(id); FALLBACK_CACHE.clear();
   if(u.zones.keys) setZone('keys',id); if(u.zones.pads) setZone('pads',id);
-  renderRack(); if(typeof renderTracks==='function') renderTracks(); toast(`“${u.m.name}” is back`);
+  renderRack(); if(typeof renderTracks==='function') renderTracks();
+  if(SND_UNDO.length) sndUndoShow(`“${u.m.name}” is back`); /* an older delete can still be undone: the toast now offers that one */
+  else { toast(`“${u.m.name}” is back`); if(hadFocus){ const d=document.querySelector(`#customGrid [data-del="${CSS.escape(id)}"]`); try{ (d||$('#soundSearch')).focus({preventScroll:true}); }catch(e){} } }
 }
 
 /* ---------- Sound Lab ---------- */

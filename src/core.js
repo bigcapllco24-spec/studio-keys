@@ -17,7 +17,7 @@ const store={
   set(k,v){ try{ localStorage.setItem('studiokeys.'+k,JSON.stringify(v)); }catch(e){} }
 };
 let toastTimer=0;
-function toast(msg){ const t=$('#toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.classList.remove('show'),3200); }
+function toast(msg){ const t=$('#toast'); t.textContent=msg; t.classList.remove('act'); t.classList.add('show'); clearTimeout(toastTimer); toastTimer=setTimeout(()=>{ t.classList.remove('show'); if(typeof toastIdle==='function') toastIdle(); },3200); } /* toastIdle (store.js) brings back a pending Undo toast (UX-25) */
 function cssVar(n){ return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
 /* colour theme: emerald (default), velvet, sapphire. TC caches the colours canvases need. */
 const TC={};
