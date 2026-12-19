@@ -423,6 +423,18 @@ try {
     await openSongs(); for (let i = 0; i < 2; i++) { document.querySelector(`[data-pdel="${k}"]`).click(); await W(150); } $('#projModal').hidden = true;
     await saveNamed(true); const quiet = await has(); await saveNamed(false); const saved = await has(); return { quiet, saved, hdr: $('#saveState').textContent, flag: store.get('detached', null) }; });
   ok('Save after deleting the open song saves it again', !sd.quiet && sd.saved && /^Saved/.test(sd.hdr) && !sd.flag, JSON.stringify(sd));
+  // UX-25: deleting a Lab sound a song uses asks first (Keep keeps it); a missing sound plays a built-in stand-in and says so; an unused sound deletes at once with Undo
+  const lx = await E(async () => { const W = ms => new Promise(r => setTimeout(r, ms)), pk = a => { let m = 0; for (const c of a) for (let i = 0; i < c.length; i++) m = Math.max(m, Math.abs(c[i])); return m ? +(20 * Math.log10(m)).toFixed(1) : -999; };
+    const lab = async (name, label) => { const id = 'c' + Date.now().toString(36) + Math.floor(Math.random() * 1e3), sr = 44100, data = new Float32Array(sr); for (let i = 0; i < sr; i++) data[i] = 0.6 * Math.sin(2 * Math.PI * 110 * i / sr) * Math.exp(-i / sr * 3);
+      const meta = { id, name, kind: 'sampler', label, source: 'smoke', percussive: false, rootFreq: 110, loop: null, release: 0.2, sr }; await IDB.put(id, { sr, data }); CUSTOM.push(meta); persistCustom(); registerInst(makeCustomInst(meta, data)); renderRack(); return id; };
+    const del = async id => { document.querySelector(`[data-del="${id}"]`).click(); await W(400); };
+    await newSong('Smoke lab'); runActions([{ type: 'add_bass', style: 'house', seed: 5250 }]); const t = PROJ.tracks.find(t => t.role === 'bass'), id = await lab('Smoke Lab bass', 'Bass'); t.inst = id; saveProject(); renderTracks(); await saveNamed(true);
+    const R = {}; await del(id); R.asked = !$('#sndDelModal').hidden && /used in 1 song/.test($('#sndDelTxt').textContent); $('#sndDelKeep').click(); await W(100); R.kept = INST.has(id) && CUSTOM.some(c => c.id === id);
+    await del(id); $('#sndDelGo').click(); await W(400); R.gone = !INST.has(id) && t.inst === id;
+    const all = PROJ.tracks.filter(trackAudible); R.peak = pk(await renderAudio([t], CTRL.bpm, PROJ.bars * 4, { context: all })); R.menu = document.querySelector(`[data-tinst="${t.id}"]`).selectedOptions[0]?.textContent || '(blank)';
+    const u = await lab('Smoke unused', 'Lead synth'); await del(u); R.noAsk = $('#sndDelModal').hidden; R.del = !INST.has(u); $('#toast button').click(); await W(300); const r = await IDB.get(u); R.undo = INST.has(u) && CUSTOM.some(c => c.id === u) && !!(r && r.data && r.data.length);
+    return R; });
+  ok('UX-25: deleting a used Lab sound asks first and Keep keeps it; the track then plays a built-in stand-in (not silent) and its menu says so; an unused sound deletes at once and Undo brings it back', lx.asked && lx.kept && lx.gone && lx.peak > -40 && /^Missing → /.test(lx.menu) && lx.noAsk && lx.del && lx.undo, JSON.stringify(lx));
 } catch (e) { ok('test run', false, e.message); }
 ok('no page errors', !errs.length, errs.slice(0, 3).join(' | '));
 await b.close();

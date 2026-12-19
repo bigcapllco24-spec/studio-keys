@@ -50,7 +50,7 @@ function fallbackInstId(t,p,g){
 function trackInst(t){ return INST.get(t.inst)||INST.get(fallbackInstId(t)); }
 function instMissing(t){ return !!t&&t.kind==='notes'&&!INST.has(t.inst); }
 function missingLabel(t){ const fb=INST.get(fallbackInstId(t)), c=CUSTOM.find(x=>x.id===t.inst), g=GONE[t.inst];
-  if(c) return `${c.name} (loading…)`; return `${g?g.name:'Sound not found'} (missing) → ${fb?fb.name:'Grand Piano'}`; }
+  if(c) return `${c.name} (loading…)`; return `Missing → ${fb?fb.name:'Grand Piano'} (was ${g?g.name:'a sound from another browser'})`; }
 /* the saved songs (and the open one, which may not be saved yet) whose tracks play this sound */
 async function songsUsing(id){
   let list=[]; try{ list=await IDB.all('projects'); }catch(e){}
@@ -74,7 +74,7 @@ function toastUndo(msg,fn,ms,onGone){
   const t=$('#toast'), sp=document.createElement('span'), b=document.createElement('button'); let over=false;
   sp.textContent=msg; b.type='button'; b.className='btn small'; b.textContent='Undo'; t.textContent=''; t.append(sp,b); t.classList.add('show','act');
   const end=()=>{ if(over) return; over=true; t.classList.remove('act'); if(onGone) onGone(); };
-  b.onclick=()=>{ end(); fn(); };
+  b.onclick=()=>{ if(over) return; fn(); end(); };
   clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.classList.remove('show'),ms); setTimeout(end,ms+250);
 }
 let SND_UNDO=null;
