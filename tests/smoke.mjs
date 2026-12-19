@@ -435,6 +435,13 @@ try {
     const u = await lab('Smoke unused', 'Lead synth'); await del(u); R.noAsk = $('#sndDelModal').hidden; R.del = !INST.has(u); $('#toast button').click(); await W(300); const r = await IDB.get(u); R.undo = INST.has(u) && CUSTOM.some(c => c.id === u) && !!(r && r.data && r.data.length);
     return R; });
   ok('UX-25: deleting a used Lab sound asks first and Keep keeps it; the track then plays a built-in stand-in (not silent) and its menu says so; an unused sound deletes at once and Undo brings it back', lx.asked && lx.kept && lx.gone && lx.peak > -40 && /^Missing → /.test(lx.menu) && lx.noAsk && lx.del && lx.undo, JSON.stringify(lx));
+  // UX-25 fix 1: two deletes close together: after the first one's window ends, the second toast's Undo is still clickable and brings B back (windows shrunk 8 s → 1.5 s for speed)
+  const l2 = await E(async () => { const W = ms => new Promise(r => setTimeout(r, ms)), mk = async n => { const id = 'c' + Math.random().toString(36).slice(2, 9), sr = 44100, data = new Float32Array(sr).fill(0.1); const meta = { id, name: n, kind: 'sampler', label: 'Lead', source: 'smoke', percussive: false, rootFreq: 110, loop: null, release: 0.2, sr }; await IDB.put(id, { sr, data }); CUSTOM.push(meta); persistCustom(); registerInst(makeCustomInst(meta, data)); renderRack(); return id; };
+    const ms = SND_UNDO_MS; SND_UNDO_MS = 1500; const a = await mk('Smoke A'), b = await mk('Smoke B');
+    document.querySelector(`[data-del="${a}"]`).click(); await W(700); document.querySelector(`[data-del="${b}"]`).click(); await W(1000);
+    const t = $('#toast'), R = { act: t.classList.contains('act'), pe: getComputedStyle(t).pointerEvents, txt: t.textContent }; t.querySelector('button')?.click(); await W(200); SND_UNDO_MS = ms;
+    R.A = INST.has(a); R.B = INST.has(b); return R; });
+  ok('UX-25: two deletes close together keep the second Undo working (B comes back, A stays deleted)', l2.act && l2.pe === 'auto' && l2.B && !l2.A, JSON.stringify(l2));
 } catch (e) { ok('test run', false, e.message); }
 ok('no page errors', !errs.length, errs.slice(0, 3).join(' | '));
 await b.close();
