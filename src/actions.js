@@ -445,7 +445,7 @@ function onePart(list,depth){
   /* AI-16: a register, tone, length or open-hat comment ("the melody is too high", "brighter chords", "the chords are too long", "the open hats
      are too loud") sent as a new, remade or second part: the offline brain's in-place edit of that part runs instead, with its own reply */
   if(!depth&&typeof partComment==='function'){ try{ const pcm=partComment(askText(said)); if(pcm&&pcm.role&&!kept.has(pcm.role)){
-      const mine=new Set((pcm.actions||[]).map(a=>a.type)), bad=list.filter(a=>actRole(a)===pcm.role&&!mine.has(a.type)&&(/^(vary|notes|add_\w+|hats|groove|reshape|instrument|revert|convert|transpose|drum_pattern)$/.test(a.type)||pcm.open&&/^(mix|track_fx)$/.test(a.type)));
+      const mine=new Set((pcm.actions||[]).map(a=>a.type)), want=JSON.stringify((pcm.actions||[]).find(b=>b.type==='groove')||null), bad=list.filter(a=>actRole(a)===pcm.role&&(pcm.open&&a.type==='groove'?JSON.stringify(a.open)!==JSON.stringify((JSON.parse(want)||{}).open):!mine.has(a.type))&&(/^(vary|notes|add_\w+|hats|groove|reshape|instrument|revert|convert|transpose|drum_pattern)$/.test(a.type)||pcm.open&&/^(mix|track_fx)$/.test(a.type)));
       if(bad.length){ list=list.filter(a=>!bad.includes(a)).concat((pcm.actions||[]).map(normAction).filter(a=>a&&ACT[a.type])); BATCH.local=pcm; BATCH.guardActs=(BATCH.guardActs||[]).concat(bad); } } }catch(e){ console.warn('part comment',e); } }
   for(let a of list){
     /* the drum change the words themselves ask for ("half time", "faster hats") is never dropped as "a part not named" */
@@ -882,17 +882,17 @@ function regenHats(t,over){ const keys=Object.keys(over||{}).filter(k=>over[k]!=
   if(!t||t.role!=='drums'||!keys.length||keys.some(k=>!HAT_KEYS[k])) return regenTrack(t,{seed:t&&t.seed,recipe:over});
   const set=new Set(); keys.forEach(k=>HAT_KEYS[k].forEach(n=>set.add(n))); const old=t.events.slice(), d=regenTrack(t,{seed:t.seed,recipe:over}); if(d==null) return d;
   t.events=old.filter(e=>!set.has(e.n)).concat(t.events.filter(e=>set.has(e.n))).sort((a,b)=>a.b-b.b); return d; }
-/* the open hats inside the drums, edited in place (AI-16): "quieter" / "louder" about 4 dB (velocity x0.63 / x1.58), "fewer" keeps every
+/* the open hats inside the drums, edited in place (AI-16): "quieter" / "louder" about 4 dB (velocity x0.55 / x1.6), "fewer" keeps every
    other hit, false removes them. Every other drum note stays identical (positions, velocities, micro-timing). */
 function openHatsEdit(t,op){ const isO=e=>drumPiece(e.n)==='hatO', O=t.events.filter(isO), n=O.length, pl=k=>k===1?'1 hit':k+' hits';
   if(!n){ songNote(op==='louder'?'There are no open hats in the drums to turn up. Say “add open hats” for some.':'There are no open hats in the drums, so nothing changed.'); BATCH.declined=true; return; }
   if(op===false){ t.events=t.events.filter(e=>!isO(e)); if(t.recipe) t.recipe.open=false; if(t.desc) t.desc=t.desc.replace(/,? open hats/,''); return `Took out the open hats (${pl(n)}); the rest of the drums plays exactly as before`; }
   if(op==='fewer'){ if(n<2){ songNote('There’s only one open hat left. Say “no open hats” to take it out.'); BATCH.declined=true; return; }
     let i=0; const drop=new Set(O.filter(()=>(i++)%2===1)); t.events=t.events.filter(e=>!drop.has(e)); return `Fewer open hats: ${n-drop.size} of ${n} kept, every other drum hit as it was`; }
-  const up=op==='louder', k=up?1.585:0.631, vmax=Math.max(...O.map(e=>e.v||0)), vmin=Math.min(...O.map(e=>e.v||0));
+  const up=op==='louder', k=up?1.6:0.55, vmax=Math.max(...O.map(e=>e.v||0)), vmin=Math.min(...O.map(e=>e.v||0));
   if(up&&vmin>=0.99||!up&&vmax<=0.1){ songNote(up?'The open hats are already at full level. Want the closed hats quieter so they stand out?':'The open hats are already almost silent. Say “no open hats” to take them out.'); BATCH.declined=true; return; }
-  let got=0; O.forEach(e=>{ const v0=e.v||0, v1=clamp(v0*k,0.05,1); e.v=Math.round(v1*1000)/1000; got=Math.max(got,Math.abs(20*Math.log10(v1/Math.max(v0,1e-3)))); });
-  return `Open hats ${Math.round(got)} dB ${up?'louder':'quieter'} (${pl(n)}), every other drum hit as it was`; }
+  O.forEach(e=>{ e.v=Math.round(clamp((e.v||0)*k,0.05,1)*1000)/1000; }); /* x0.55 measured about -4 dB on the drum strip (its compressor takes some back) */
+  return `Open hats about 4 dB ${up?'louder':'quieter'} (${pl(n)}), every other drum hit as it was`; }
 function freshEvents(t){ if(!t||!t.gen) return null; const keep={events:t.events,seed:t.seed,desc:t.desc,recipe:t.recipe}; let ev=null; try{ if(regenTrack(t)) ev=t.events; } finally{ Object.assign(t,keep); } return ev; }
 /* transitions: the end of a section into the next one */
 function endFor(to,bars,o={}){ to=String(to||'').toLowerCase().replace(/[\s_-]+/g,'');

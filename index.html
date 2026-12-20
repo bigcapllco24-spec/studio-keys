@@ -5112,7 +5112,7 @@ function partEditFix(t,raw){
   if(/\b(add|another|second|layer|extra|new track|on top|as well|also)\b/.test(t)) return null; /* "add a choir", "another bassline": the paths below */
   /* "play the bass an octave lower": the same notes 12 semitones down, never a volume move (QA, 22 Nov) */
   { const o=t.match(/\b(?:(an?|one|two|2) )?octaves? (lower|down|higher|up)\b|\b(lower|higher|down|up) (?:by )?(an?|one|two|2) octaves?\b/);
-    if(o&&role!=='drums'){ const n=/two|2/.test((o[1]||'')+(o[4]||''))?2:1, dn=/lower|down/.test(o[2]||o[3]); return {actions:[{type:'transpose',track:T.id,semitones:(dn?-12:12)*n}],reply:`${T.name} ${n>1?'two octaves':'an octave'} ${dn?'lower':'higher'}, same notes and rhythm.`}; } }
+    if(o&&role!=='drums'){ const n=/two|2/.test((o[1]||'')+(o[4]||''))?2:1, dn=/lower|down/.test(o[2]||o[3]), cf=dn?cutFollow(T,-12*n):null; return {actions:[{type:'transpose',track:T.id,semitones:(dn?-12:12)*n}].concat(cf?[cf]:[]),reply:`${T.name} ${n>1?'two octaves':'an octave'} ${dn?'lower':'higher'}, same notes and rhythm.`}; } }
   const sh=reshapeSaid(t), shRole=sh&&ROLE_WORDS.filter(([k,re])=>re.test(t)).length>1?roleBefore(t,/\b(simpler|simplify|simple|less busy|too busy|busier|more busy|shorter|longer|staccato|legato|fewer notes|more notes)\b/)||role:role;
   if(sh&&shRole!=='drums'||sh&&/^(simpler|busier)$/.test(sh)){ const A=[{type:'reshape',track:shRole,do:sh}], lv=levelFix(t.replace(/\b(simpler|simplify|simple|busier|less busy|too busy|more busy|shorter|longer)\b/g,' '));
     if(lv&&lv.actions&&lv.actions.length) A.push(...lv.actions); return {actions:A}; }
@@ -5157,6 +5157,10 @@ function openHatFix(t){ if(!/\bopen hats\b/.test(t)) return null;
   const D=PROJ.tracks.find(x=>x.role==='drums'&&x.kind==='notes');
   if(!D) return {actions:[],reply:'There’s no beat yet, so there are no open hats. Say “make a house beat” first.',role:'drums',open:true};
   return {actions:[{type:'groove',track:'drums',open:op}],role:'drums',open:true,reply:done=>done.length?done.join('. ').replace(/^./,c=>c.toUpperCase())+'.':''}; }
+/* an octave down under a low cut set for the old register thins the part (a melody from F4 to F3 under a 220 Hz cut): the cut follows the
+   notes down to just under the new lowest note (never under the role's floor), so the moved part keeps its body (AI-16) */
+function cutFollow(T,semis){ const hp=T&&T.fx&&T.fx.hp, ns=(T&&T.events||[]).map(e=>+e.n).filter(isFinite); if(!hp||semis>=0||!ns.length) return null;
+  const f=440*Math.pow(2,(Math.min(...ns)+semis-69)/12), want=Math.max(T.role==='bass'||T.role==='drums'?20:60,Math.floor(f*0.85)); return hp>want+1?{type:'track_fx',track:T.id,effect:'low cut',amount:want}:null; }
 function partComment(t){
   { const oh=openHatFix(t); if(oh) return oh; }
   if(/\boctaves?\b|\bsemitones?\b|\b(intro|outro|drop|break|build|section|verse|chorus|bridge|loop|song|track|bars?)\b/.test(t)) return null; /* "an octave lower": partEditFix; a section or the song: their own paths */
@@ -5172,11 +5176,11 @@ function partComment(t){
   if(lowLvl){ const lv=levelFix(t); if(!lv) return null; const r0=typeof lv.reply==='string'?lv.reply:''; return Object.assign({},lv,{role,reply:r0?r0+' If you meant the pitch, say “up an octave”.':lv.reply}); }
   if(len) return {actions:[{type:'reshape',track:T.id,do:len}],role,reply:done=>done.length?`${len==='shorter'?'Shorter':'Longer'} ${pl?'chord':nm} notes: ${len==='shorter'?'tighter':'held'}, same ${pl?'chords':'notes'} and rhythm.`:''};
   const ns=(T.events||[]).map(e=>+e.n).filter(isFinite), lo=ns.length?Math.min(...ns):null, hi=ns.length?Math.max(...ns):null;
-  const nn=n=>{ const s=PC_NAMES[mod(n,12)].replace('♯',' sharp').replace('♭',' flat'); return s+(Math.floor(n/12)-1); };
+  const nn=n=>{ const s=PC_NAMES[mod(n,12)].replace('♯',' sharp').replace('♭',' flat'); return s+' '+(Math.floor(n/12)-1); };
   const EQ=(T,d,lowD)=>{ const h0=Math.round(+T.hi||0), h1=clamp(h0+d,-EQ_DB,EQ_DB), l0=Math.round(+T.lo||0), l1=lowD?clamp(l0+lowD,-EQ_DB,EQ_DB):l0; return {h:h1-h0,l:l1-l0,act:{type:'mix',track:T.id,eq:Object.assign({},h1!==h0?{high:h1-h0}:{},l1!==l0?{low:l1-l0}:{})}}; };
   if(reg){ if(!ns.length) return {actions:[],reply:`${The} has no notes yet.`,role};
     const floor={bass:28,chords:40,melody:45}[role], ceil={bass:64,chords:96,melody:100}[role];
-    if(reg<0&&lo-12>=floor) return {actions:[{type:'transpose',track:T.id,semitones:-12}],role,reply:`Moved the ${nm} down an octave, same notes and rhythm.`};
+    if(reg<0&&lo-12>=floor){ const cf=cutFollow(T,-12); return {actions:[{type:'transpose',track:T.id,semitones:-12}].concat(cf?[cf]:[]),role,reply:`Moved the ${nm} down an octave, same notes and rhythm${cf?`; its low cut follows to ${cf.amount} Hz so the low notes keep their body`:''}.`}; }
     if(reg>0&&hi+12<=ceil) return {actions:[{type:'transpose',track:T.id,semitones:12}],role,reply:`Moved the ${nm} up an octave, same notes and rhythm.`};
     if(reg<0&&role==='bass'){ const e=EQ(T,-3,2); if(!e.h&&!e.l) return {actions:[],reply:`The bass is already as low and as dark as I’d take it (lowest note ${nn(lo)}). Try a deeper sound, like “put the bass on a sub bass”.`,role};
       return {actions:[e.act],role,reply:`The bass already goes down to ${nn(lo)}, so an octave lower would go under E1. I made it deeper by tone instead: ${e.h?`${-e.h} dB less highs`:''}${e.h&&e.l?' and ':''}${e.l?`${e.l} dB more low end`:''}, same notes.`}; }
@@ -6121,7 +6125,7 @@ function onePart(list,depth){
   /* AI-16: a register, tone, length or open-hat comment ("the melody is too high", "brighter chords", "the chords are too long", "the open hats
      are too loud") sent as a new, remade or second part: the offline brain's in-place edit of that part runs instead, with its own reply */
   if(!depth&&typeof partComment==='function'){ try{ const pcm=partComment(askText(said)); if(pcm&&pcm.role&&!kept.has(pcm.role)){
-      const mine=new Set((pcm.actions||[]).map(a=>a.type)), bad=list.filter(a=>actRole(a)===pcm.role&&!mine.has(a.type)&&(/^(vary|notes|add_\w+|hats|groove|reshape|instrument|revert|convert|transpose|drum_pattern)$/.test(a.type)||pcm.open&&/^(mix|track_fx)$/.test(a.type)));
+      const mine=new Set((pcm.actions||[]).map(a=>a.type)), want=JSON.stringify((pcm.actions||[]).find(b=>b.type==='groove')||null), bad=list.filter(a=>actRole(a)===pcm.role&&(pcm.open&&a.type==='groove'?JSON.stringify(a.open)!==JSON.stringify((JSON.parse(want)||{}).open):!mine.has(a.type))&&(/^(vary|notes|add_\w+|hats|groove|reshape|instrument|revert|convert|transpose|drum_pattern)$/.test(a.type)||pcm.open&&/^(mix|track_fx)$/.test(a.type)));
       if(bad.length){ list=list.filter(a=>!bad.includes(a)).concat((pcm.actions||[]).map(normAction).filter(a=>a&&ACT[a.type])); BATCH.local=pcm; BATCH.guardActs=(BATCH.guardActs||[]).concat(bad); } } }catch(e){ console.warn('part comment',e); } }
   for(let a of list){
     /* the drum change the words themselves ask for ("half time", "faster hats") is never dropped as "a part not named" */
@@ -6558,17 +6562,17 @@ function regenHats(t,over){ const keys=Object.keys(over||{}).filter(k=>over[k]!=
   if(!t||t.role!=='drums'||!keys.length||keys.some(k=>!HAT_KEYS[k])) return regenTrack(t,{seed:t&&t.seed,recipe:over});
   const set=new Set(); keys.forEach(k=>HAT_KEYS[k].forEach(n=>set.add(n))); const old=t.events.slice(), d=regenTrack(t,{seed:t.seed,recipe:over}); if(d==null) return d;
   t.events=old.filter(e=>!set.has(e.n)).concat(t.events.filter(e=>set.has(e.n))).sort((a,b)=>a.b-b.b); return d; }
-/* the open hats inside the drums, edited in place (AI-16): "quieter" / "louder" about 4 dB (velocity x0.63 / x1.58), "fewer" keeps every
+/* the open hats inside the drums, edited in place (AI-16): "quieter" / "louder" about 4 dB (velocity x0.55 / x1.6), "fewer" keeps every
    other hit, false removes them. Every other drum note stays identical (positions, velocities, micro-timing). */
 function openHatsEdit(t,op){ const isO=e=>drumPiece(e.n)==='hatO', O=t.events.filter(isO), n=O.length, pl=k=>k===1?'1 hit':k+' hits';
   if(!n){ songNote(op==='louder'?'There are no open hats in the drums to turn up. Say “add open hats” for some.':'There are no open hats in the drums, so nothing changed.'); BATCH.declined=true; return; }
   if(op===false){ t.events=t.events.filter(e=>!isO(e)); if(t.recipe) t.recipe.open=false; if(t.desc) t.desc=t.desc.replace(/,? open hats/,''); return `Took out the open hats (${pl(n)}); the rest of the drums plays exactly as before`; }
   if(op==='fewer'){ if(n<2){ songNote('There’s only one open hat left. Say “no open hats” to take it out.'); BATCH.declined=true; return; }
     let i=0; const drop=new Set(O.filter(()=>(i++)%2===1)); t.events=t.events.filter(e=>!drop.has(e)); return `Fewer open hats: ${n-drop.size} of ${n} kept, every other drum hit as it was`; }
-  const up=op==='louder', k=up?1.585:0.631, vmax=Math.max(...O.map(e=>e.v||0)), vmin=Math.min(...O.map(e=>e.v||0));
+  const up=op==='louder', k=up?1.6:0.55, vmax=Math.max(...O.map(e=>e.v||0)), vmin=Math.min(...O.map(e=>e.v||0));
   if(up&&vmin>=0.99||!up&&vmax<=0.1){ songNote(up?'The open hats are already at full level. Want the closed hats quieter so they stand out?':'The open hats are already almost silent. Say “no open hats” to take them out.'); BATCH.declined=true; return; }
-  let got=0; O.forEach(e=>{ const v0=e.v||0, v1=clamp(v0*k,0.05,1); e.v=Math.round(v1*1000)/1000; got=Math.max(got,Math.abs(20*Math.log10(v1/Math.max(v0,1e-3)))); });
-  return `Open hats ${Math.round(got)} dB ${up?'louder':'quieter'} (${pl(n)}), every other drum hit as it was`; }
+  O.forEach(e=>{ e.v=Math.round(clamp((e.v||0)*k,0.05,1)*1000)/1000; }); /* x0.55 measured about -4 dB on the drum strip (its compressor takes some back) */
+  return `Open hats about 4 dB ${up?'louder':'quieter'} (${pl(n)}), every other drum hit as it was`; }
 function freshEvents(t){ if(!t||!t.gen) return null; const keep={events:t.events,seed:t.seed,desc:t.desc,recipe:t.recipe}; let ev=null; try{ if(regenTrack(t)) ev=t.events; } finally{ Object.assign(t,keep); } return ev; }
 /* transitions: the end of a section into the next one */
 function endFor(to,bars,o={}){ to=String(to||'').toLowerCase().replace(/[\s_-]+/g,'');

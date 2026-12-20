@@ -380,7 +380,7 @@ function partEditFix(t,raw){
   if(/\b(add|another|second|layer|extra|new track|on top|as well|also)\b/.test(t)) return null; /* "add a choir", "another bassline": the paths below */
   /* "play the bass an octave lower": the same notes 12 semitones down, never a volume move (QA, 22 Nov) */
   { const o=t.match(/\b(?:(an?|one|two|2) )?octaves? (lower|down|higher|up)\b|\b(lower|higher|down|up) (?:by )?(an?|one|two|2) octaves?\b/);
-    if(o&&role!=='drums'){ const n=/two|2/.test((o[1]||'')+(o[4]||''))?2:1, dn=/lower|down/.test(o[2]||o[3]); return {actions:[{type:'transpose',track:T.id,semitones:(dn?-12:12)*n}],reply:`${T.name} ${n>1?'two octaves':'an octave'} ${dn?'lower':'higher'}, same notes and rhythm.`}; } }
+    if(o&&role!=='drums'){ const n=/two|2/.test((o[1]||'')+(o[4]||''))?2:1, dn=/lower|down/.test(o[2]||o[3]), cf=dn?cutFollow(T,-12*n):null; return {actions:[{type:'transpose',track:T.id,semitones:(dn?-12:12)*n}].concat(cf?[cf]:[]),reply:`${T.name} ${n>1?'two octaves':'an octave'} ${dn?'lower':'higher'}, same notes and rhythm.`}; } }
   const sh=reshapeSaid(t), shRole=sh&&ROLE_WORDS.filter(([k,re])=>re.test(t)).length>1?roleBefore(t,/\b(simpler|simplify|simple|less busy|too busy|busier|more busy|shorter|longer|staccato|legato|fewer notes|more notes)\b/)||role:role;
   if(sh&&shRole!=='drums'||sh&&/^(simpler|busier)$/.test(sh)){ const A=[{type:'reshape',track:shRole,do:sh}], lv=levelFix(t.replace(/\b(simpler|simplify|simple|busier|less busy|too busy|more busy|shorter|longer)\b/g,' '));
     if(lv&&lv.actions&&lv.actions.length) A.push(...lv.actions); return {actions:A}; }
@@ -425,6 +425,10 @@ function openHatFix(t){ if(!/\bopen hats\b/.test(t)) return null;
   const D=PROJ.tracks.find(x=>x.role==='drums'&&x.kind==='notes');
   if(!D) return {actions:[],reply:'There’s no beat yet, so there are no open hats. Say “make a house beat” first.',role:'drums',open:true};
   return {actions:[{type:'groove',track:'drums',open:op}],role:'drums',open:true,reply:done=>done.length?done.join('. ').replace(/^./,c=>c.toUpperCase())+'.':''}; }
+/* an octave down under a low cut set for the old register thins the part (a melody from F4 to F3 under a 220 Hz cut): the cut follows the
+   notes down to just under the new lowest note (never under the role's floor), so the moved part keeps its body (AI-16) */
+function cutFollow(T,semis){ const hp=T&&T.fx&&T.fx.hp, ns=(T&&T.events||[]).map(e=>+e.n).filter(isFinite); if(!hp||semis>=0||!ns.length) return null;
+  const f=440*Math.pow(2,(Math.min(...ns)+semis-69)/12), want=Math.max(T.role==='bass'||T.role==='drums'?20:60,Math.floor(f*0.85)); return hp>want+1?{type:'track_fx',track:T.id,effect:'low cut',amount:want}:null; }
 function partComment(t){
   { const oh=openHatFix(t); if(oh) return oh; }
   if(/\boctaves?\b|\bsemitones?\b|\b(intro|outro|drop|break|build|section|verse|chorus|bridge|loop|song|track|bars?)\b/.test(t)) return null; /* "an octave lower": partEditFix; a section or the song: their own paths */
@@ -440,11 +444,11 @@ function partComment(t){
   if(lowLvl){ const lv=levelFix(t); if(!lv) return null; const r0=typeof lv.reply==='string'?lv.reply:''; return Object.assign({},lv,{role,reply:r0?r0+' If you meant the pitch, say “up an octave”.':lv.reply}); }
   if(len) return {actions:[{type:'reshape',track:T.id,do:len}],role,reply:done=>done.length?`${len==='shorter'?'Shorter':'Longer'} ${pl?'chord':nm} notes: ${len==='shorter'?'tighter':'held'}, same ${pl?'chords':'notes'} and rhythm.`:''};
   const ns=(T.events||[]).map(e=>+e.n).filter(isFinite), lo=ns.length?Math.min(...ns):null, hi=ns.length?Math.max(...ns):null;
-  const nn=n=>{ const s=PC_NAMES[mod(n,12)].replace('♯',' sharp').replace('♭',' flat'); return s+(Math.floor(n/12)-1); };
+  const nn=n=>{ const s=PC_NAMES[mod(n,12)].replace('♯',' sharp').replace('♭',' flat'); return s+' '+(Math.floor(n/12)-1); };
   const EQ=(T,d,lowD)=>{ const h0=Math.round(+T.hi||0), h1=clamp(h0+d,-EQ_DB,EQ_DB), l0=Math.round(+T.lo||0), l1=lowD?clamp(l0+lowD,-EQ_DB,EQ_DB):l0; return {h:h1-h0,l:l1-l0,act:{type:'mix',track:T.id,eq:Object.assign({},h1!==h0?{high:h1-h0}:{},l1!==l0?{low:l1-l0}:{})}}; };
   if(reg){ if(!ns.length) return {actions:[],reply:`${The} has no notes yet.`,role};
     const floor={bass:28,chords:40,melody:45}[role], ceil={bass:64,chords:96,melody:100}[role];
-    if(reg<0&&lo-12>=floor) return {actions:[{type:'transpose',track:T.id,semitones:-12}],role,reply:`Moved the ${nm} down an octave, same notes and rhythm.`};
+    if(reg<0&&lo-12>=floor){ const cf=cutFollow(T,-12); return {actions:[{type:'transpose',track:T.id,semitones:-12}].concat(cf?[cf]:[]),role,reply:`Moved the ${nm} down an octave, same notes and rhythm${cf?`; its low cut follows to ${cf.amount} Hz so the low notes keep their body`:''}.`}; }
     if(reg>0&&hi+12<=ceil) return {actions:[{type:'transpose',track:T.id,semitones:12}],role,reply:`Moved the ${nm} up an octave, same notes and rhythm.`};
     if(reg<0&&role==='bass'){ const e=EQ(T,-3,2); if(!e.h&&!e.l) return {actions:[],reply:`The bass is already as low and as dark as I’d take it (lowest note ${nn(lo)}). Try a deeper sound, like “put the bass on a sub bass”.`,role};
       return {actions:[e.act],role,reply:`The bass already goes down to ${nn(lo)}, so an octave lower would go under E1. I made it deeper by tone instead: ${e.h?`${-e.h} dB less highs`:''}${e.h&&e.l?' and ':''}${e.l?`${e.l} dB more low end`:''}, same notes.`}; }
