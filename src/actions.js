@@ -724,7 +724,8 @@ const ACT={
     if(how==='simpler'||how==='busier'){ const y=how==='simpler'?thinPart(t.events,t.role):busyPart(t.events,t.role);
       if(!y){ songNote(`The ${name} ${are} already as ${how==='simpler'?'simple':'busy'} as I’d make ${pl?'them':'it'}.`); BATCH.declined=true; return; }
       t.events=y; t.dens=clamp((t.dens||0)+(how==='simpler'?-1:1),-3,3); return `${t.name} ${how}: ${t.events.length} notes (was ${n0}), same sound${t.role==='melody'?' and key':' and chords'}`; }
-    const y=artPart(t.events,how); if(JSON.stringify(y)===JSON.stringify(t.events)){ songNote(`The ${name} ${pl?'are':'notes are'} already as ${how==='shorter'?'short':'long'} as they go.`); BATCH.declined=true; return; }
+    const y=artPart(t.events,how), sumD=E=>E.reduce((x,e)=>x+(+e.d||0),0); /* longer by under 3% (held chords) is not a change you'd hear: say so (AI-16 fix 1) */
+    if(JSON.stringify(y)===JSON.stringify(t.events)||how==='longer'&&sumD(y)<sumD(t.events)*1.03){ songNote(how==='longer'?`The ${name} ${pl?'are':'notes are'} already held right up to the next ${pl?'chord':'note'}, so they can’t get longer. Say “more reverb on the ${name}” for a longer tail.`:`The ${name} ${pl?'are':'notes are'} already as short as they go.`); BATCH.declined=true; return; }
     t.events=y; t.art=how; return `${t.name}: ${how==='shorter'?'shorter, tighter notes':'longer, held notes'}, same ${t.role==='chords'?'chords':'notes'}`; },
   /* the part as it was before its last change ("go back to the previous chords", "no, the other one"); the rest of the song stays */
   revert(a){ const t=findTrack(a.track)||(ASSIST.focus&&partTrack(ASSIST.focus))||null, said=String(LAST_TEXT.text||'').toLowerCase();
@@ -915,8 +916,8 @@ function hatsLevelEdit(t,op){ const H=t.events.filter(e=>/^hat[COP]$/.test(drumP
   const vmax=Math.max(...H.map(e=>e.v||0)), vmin=Math.min(...H.map(e=>e.v||0));
   if(up&&vmin>=0.99||!up&&vmax<=0.1){ songNote(up?'The hats are already at full level. Want the kick and clap a little quieter so they stand out?':'The hats are already almost silent. Say “no hats” to take them out.'); BATCH.declined=true; return; }
   const k=up?1.6:0.55, s0=H.reduce((x,e)=>x+(e.v||0),0); H.forEach(e=>{ e.v=Math.round(clamp((e.v||0)*k,0.05,1)*1000)/1000; });
-  /* what the drum strip gives back: about 0.6 of the velocity change in dB (x0.55 measured -2.6 to -3.7 dB on three beats); hits already near full go up less */
-  const db=Math.round(Math.abs(0.6*20*Math.log10(H.reduce((x,e)=>x+e.v,0)/Math.max(1e-6,s0))));
+  /* what the drum strip gives back of the velocity change in dB (x0.55 measured -2.6 to -3.7 dB on three beats); hits already near full go up less */
+  const db=Math.round(Math.abs((up?0.35:0.6)*20*Math.log10(H.reduce((x,e)=>x+e.v,0)/Math.max(1e-6,s0)))); /* louder measured +0.8 to +1.4 dB, quieter -2.6 to -3.7 */
   return `Hi-hats about ${Math.max(1,db)} dB ${up?'louder':'quieter'} (${n} hits${up&&db<3?', most were already near full':''}), every other drum hit as it was`; }
 /* the open hats inside the drums, edited in place (AI-16): "quieter" / "louder" about 4 dB (velocity x0.55 / x1.6), "fewer" keeps every
    other hit, false removes them. Every other drum note stays identical (positions, velocities, micro-timing). */
