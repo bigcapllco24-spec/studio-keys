@@ -67,10 +67,10 @@ try {
   ok('direction words in sing / make requests keep their meaning (no fader move)', /^sing:bass \| sing:melody \| (add_melody|vary) \| (add_bass|vary)$/.test(dir), dir);
   // AI-6: level and punch words change the fader / EQ / compressor and never add or remake a part
   const lv = await E(() => { const T = r => PROJ.tracks.find(t => t.role === r), m = T('melody'), d = T('drums'), sig = () => PROJ.tracks.map(t => t.id + ':' + t.events.map(e => e.n + '@' + e.b).join()).join('|');
-    const s0 = sig(), n0 = PROJ.tracks.length, v0 = m.vol, c0 = d.fx.comp || 0, hi0 = d.hi || 0, lo0 = d.lo || 0, R = {};
+    const hv = () => d.events.filter(e => [42, 44, 46].includes(e.n)).reduce((x, e) => x + e.v, 0), s0 = sig(), n0 = PROJ.tracks.length, v0 = m.vol, c0 = d.fx.comp || 0, hi0 = hv(), lo0 = d.lo || 0, R = {};
     for (const s of ['turn the melody down a bit', 'make the kick punchier', 'bring the bass up', 'chords louder', 'drums too loud', 'softer hats']) R[s] = runActions(localBrain(s).actions).join(', ');
-    return { db: 40 * Math.log10(m.vol / v0), comp: [c0, d.fx.comp], hi: [hi0, d.hi], lo: [lo0, d.lo], same: sig() === s0, added: PROJ.tracks.length - n0, R }; });
-  ok('"turn the melody down a bit" = -3 dB, "kick punchier" = more compressor, "softer hats" = less highs; no part added or remade', Math.abs(lv.db + 3) < 0.1 && lv.comp[1] > lv.comp[0] && lv.hi[1] < lv.hi[0] && lv.same && lv.added === 0, `melody ${lv.db.toFixed(1)} dB, comp ${lv.comp.join('→')}, drums high ${lv.hi.join('→')} dB, +${lv.added} tracks`);
+    return { db: 40 * Math.log10(m.vol / v0), comp: [c0, d.fx.comp], hi: [+hi0.toFixed(2), +hv().toFixed(2)], lo: [lo0, d.lo], same: sig() === s0, added: PROJ.tracks.length - n0, R }; });
+  ok('"turn the melody down a bit" = -3 dB, "kick punchier" = more compressor, "softer hats" = quieter hat hits (AI-16 fix 1: velocity, not the drums EQ); no part added or remade', Math.abs(lv.db + 3) < 0.1 && lv.comp[1] > lv.comp[0] && lv.hi[1] < lv.hi[0] && lv.same && lv.added === 0, `melody ${lv.db.toFixed(1)} dB, comp ${lv.comp.join('→')}, hat velocity sum ${lv.hi.join('→')}, +${lv.added} tracks`);
   // AI-6 fix 1: the whole song's level moves every part by the same dB (in the song, so Undo restores it exactly; the master fader is untouched)
   const song = await E(() => { const vols = () => PROJ.tracks.map(t => t.vol.toFixed(4)).join(','), m0 = MIX.master ? MIX.master.vol : 1, v0 = vols(), n0 = PROJ.tracks.length;
     const L = localBrain('turn it down a bit'), chip = runActions(L.actions).join(), v1 = vols(), r = PROJ.tracks.map(t => t.vol).filter(v => v > 0); undo();
@@ -82,8 +82,8 @@ try {
     const lo = D().lo || 0, comp = Math.round((D().fx.comp || 0) * 100); while (UNDO.stack.length > u0) undo(); return { lo, comp, last, back: s() === s0 }; });
   ok('"make the kick punchier" x6 stops at +6 dB low EQ / 90% compressor with an honest reply; Undo restores', pc6.lo <= 6 && pc6.comp <= 90 && /already as punchy/.test(pc6.last) && pc6.back, `low +${pc6.lo} dB, comp ${pc6.comp}%`);
   // AI-6 fix 1: "very" and Hinglish level sentences change the mix only
-  const hin = await E(() => { const n0 = PROJ.tracks.length; const R = ['the drums are very loud', 'the bass is very quiet', 'drums bahut loud hai', 'drums ki awaaz kam karo', 'melody thoda kam karo', 'hats ko soft karo', 'bass ko thoda upar karo'].map(s => { const L = localBrain(s); return L.actions.map(a => a.type).join('+') || (/full volume/.test(L.reply || '') ? 'full' : ''); });
-    return { R: R.join(' | '), ok: R.every(x => /^(mix(\+mix)*|full)$/.test(x)), added: PROJ.tracks.length - n0 }; });
+  const hin = await E(() => { const n0 = PROJ.tracks.length; const R = ['the drums are very loud', 'the bass is very quiet', 'drums bahut loud hai', 'drums ki awaaz kam karo', 'melody thoda kam karo', 'hats ko soft karo', 'bass ko thoda upar karo'].map(s => { const L = localBrain(s); return L.actions.map(a => a.type + (a.hatsLevel ? ':hats' : '')).join('+') || (/full volume/.test(L.reply || '') ? 'full' : ''); });
+    return { R: R.join(' | '), ok: R.every(x => /^(mix(\+mix)*|full|groove:hats)$/.test(x)), added: PROJ.tracks.length - n0 }; });
   ok('"very" and Hinglish level words ("bahut loud hai", "thoda kam karo", "soft karo") only move the mix', hin.ok && hin.added === 0, hin.R);
   const tone = await E(() => { const t = PROJ.tracks.find(t => t.role === 'bass'), n0 = JSON.stringify(t.events), lo0 = t.lo || 0;
     runActions(localBrain('boost the lows on the bass').actions); const boost = { lo0, lo: t.lo || 0, same: JSON.stringify(t.events) === n0 };
@@ -551,7 +551,7 @@ try {
   // AI-14 bug 3: a section named in a mix comment changes that part in the whole song and says so; "make the drop bigger" does what the layout can, or says honestly
   const a14b3 = await E(async () => { const R = {}, V = n => PROJ.tracks.find(t => t.name === n);
     await A14.song(true); let v0 = V('Melody').vol, d0 = V('Drums').vol, r = await A14.say('the melody is too loud in the drop'); R.mel = V('Melody').vol < v0 && V('Drums').vol === d0 && r.steps === 1 && /whole song/.test(r.reply);
-    const h0 = V('Drums').hi || 0; d0 = V('Drums').vol; r = await A14.say('make the hats softer in the break'); R.hats = (V('Drums').hi || 0) < h0 && V('Drums').vol === d0 && r.same && /whole song/.test(r.reply);
+    const hv = () => V('Drums').events.filter(e => [42, 44, 46].includes(e.n)).reduce((x, e) => x + e.v, 0), h0 = hv(), pos = () => V('Drums').events.map(e => e.n + '@' + e.b).join(), p0 = pos(); d0 = V('Drums').vol; r = await A14.say('make the hats softer in the break'); R.hats = hv() < h0 - 0.01 && V('Drums').vol === d0 && pos() === p0 && /whole song/.test(r.reply);
     for (const x of ['make the drop bigger', 'give the drop more energy', 'drop ko aur bada karo']) { r = await A14.say(x); R[x] = r.same && r.steps === 0 && /can’t make one section louder/.test(r.reply) && !/^Keys ?Done/.test(r.reply); }
     runActions(localBrain('take the chords out of the drop').actions); r = await A14.say('make the drop bigger'); R.back = r.same && r.steps === 1 && /^Intro\[[^\]]*\] Build\[[^\]]*\] Drop\[[^\]]*Chords/.test(r.secs); return R; });
   ok('AI-14 bug 3: "the melody is too loud in the drop" turns the melody down and says it is the whole song; "make the hats softer in the break" softens the hats, not the drums fader; "make the drop bigger", "give the drop more energy" and "drop ko aur bada karo" say honestly what the drop already has (no change); with the chords out of the drop, "make the drop bigger" brings them back in', Object.values(a14b3).every(Boolean), JSON.stringify(a14b3));
@@ -690,6 +690,27 @@ try {
     return R; });
   ok('AI-16: "the melody is too high" moves the melody down an octave (no new track), "make the chords darker" keeps the chord notes (no track added), "make the bass deeper" keeps the rhythm and moves only pitch or tone, "brighter chords" keeps the chord AND bass notes, "the open hats are too loud" changes only the open-hat velocities, "less busy hats" keeps every kick/snare/clap/perc note identical; offline and when the AI sends a new or remade part',
     ['off', 'ai'].every(m => Object.values(a16[m]).every(Boolean) && Object.keys(a16[m]).length === 6), JSON.stringify(a16));
+  // AI-16 fix 1 (QA 20 Dec): tone moves you can hear (a 4-bar render of the chords loses 2+ dB above 2 kHz for "darker"; the bass gains low end for "deeper"),
+  // "short and choppy" = longer, "drop the chords down (an octave)" moves them down and never removes them; offline and with the AI's wrong action
+  const a16f = await E(async () => { const W = ms => new Promise(r => setTimeout(r, ms)), R = {};
+    const setup = async () => { await newSong('Smoke AI-16 fix'); ASSIST.engine = null; ASSIST.voice = false; ASSIST.focus = null; LAST_TEXT.text = ''; runActions([{ type: 'vibe', ref: 'Ben Böhmer' }, { type: 'add_drums', ref: 'Ben Böhmer', seed: 1601 }]); await W(40); runActions([{ type: 'add_bass', seed: 1602 }]); await W(40); runActions([{ type: 'add_chords', seed: 1603 }]); await W(40); runActions([{ type: 'add_melody', seed: 1604 }]); await W(40); loopStop(); };
+    const T = r => PROJ.tracks.find(t => t.role === r), run = async (text, acts) => { const u0 = UNDO.stack.length; if (acts) { ASSIST.engine = 'llama'; LAST_TEXT.text = text; try { runActions(acts); } finally { ASSIST.engine = null; LAST_TEXT.text = ''; } } else { await handleRequest(text); loopStop(); await W(30); } return UNDO.stack.length - u0; };
+    /* band energy of a 4-bar stem: highs above 2 kHz or lows under 120 Hz, in dB (FFT, Hann, 4096) */
+    const band = async (t, lo) => { const d = (await renderAudio([t], CTRL.bpm, 16, { context: PROJ.tracks }))[0], N = 4096, k0 = lo ? 1 : Math.ceil(2000 * N / 44100), k1 = lo ? Math.floor(120 * N / 44100) : N / 2 - 1; let e = 0;
+      for (let o = 0; o + N <= d.length; o += N) { const re = new Float64Array(N), im = new Float64Array(N); for (let i = 0; i < N; i++) re[i] = d[o + i] * (0.5 - 0.5 * Math.cos(2 * Math.PI * i / N));
+        for (let i = 1, j = 0; i < N; i++) { let bt = N >> 1; for (; j & bt; bt >>= 1) j ^= bt; j ^= bt; if (i < j) { [re[i], re[j]] = [re[j], re[i]]; } }
+        for (let len = 2; len <= N; len <<= 1) { const a = -2 * Math.PI / len; for (let i = 0; i < N; i += len) for (let j = 0; j < len / 2; j++) { const c = Math.cos(a * j), s = Math.sin(a * j), p = i + j, q = p + len / 2, vr = re[q] * c - im[q] * s, vi = re[q] * s + im[q] * c; re[q] = re[p] - vr; im[q] = im[p] - vi; re[p] += vr; im[p] += vi; } }
+        for (let k = k0; k <= k1; k++) e += re[k] * re[k] + im[k] * im[k]; } return 10 * Math.log10(e || 1e-12); };
+    await setup(); let h0 = await band(T('chords')); await run('make the chords darker'); R.darkDb = +(h0 - await band(T('chords'))).toFixed(1); R.darkCut = (T('chords').fx || {}).lp;
+    await setup(); let l0 = await band(T('bass'), true); await run('make the bass deeper'); R.deepDb = +(await band(T('bass'), true) - l0).toFixed(1);
+    await setup(); const c0 = T('chords'), hi0 = c0.hi || 0; await run('brighter chords', [{ type: 'mix', track: 'chords', eq: { high: 3 } }]); R.bright = (T('chords').hi || 0) - hi0 >= 9 && (T('chords').fx.drive || 0) >= 0.4;
+    for (const mode of ['off', 'ai']) { const o = R[mode] = {}, ai = mode === 'ai';
+      await setup(); await run('make the chords shorter'); const len = () => T('chords').events.reduce((x, e) => x + e.d, 0), d1 = len(); let st = await run('the chords are a bit short and choppy', ai && [{ type: 'reshape', track: 'chords', do: 'shorter' }]); o.choppy = len() > d1 * 1.3 && st === 1;
+      for (const [k, text] of [['down', 'the chords sound way too high, drop them down'], ['oct', 'drop the chords down an octave']]) { await setup(); const n0 = T('chords').events.map(e => e.n); st = await run(text, ai && [{ type: 'remove', track: 'chords' }]); o[k] = !!T('chords') && PROJ.tracks.length === 4 && T('chords').events.every((e, i) => e.n === n0[i] - 12) && st === 1; }
+      await setup(); await run('drop the chords', ai && [{ type: 'remove', track: 'chords' }]); o.drop = !T('chords') && PROJ.tracks.length === 3; }
+    return R; });
+  ok('AI-16 fix 1: "make the chords darker" takes 2+ dB off the chords above 2 kHz in a 4-bar render (high cut down), "make the bass deeper" lifts the bass under 120 Hz by 1.5+ dB, the AI\'s 3 dB shelf for "brighter chords" becomes 12 dB plus drive; "the chords are a bit short and choppy" makes them longer; "drop them down" / "drop the chords down an octave" move the chords down an octave (never remove), "drop the chords" still removes; offline and with the AI\'s wrong action',
+    a16f.darkDb >= 2 && a16f.darkCut <= 1800 && a16f.deepDb >= 1.5 && a16f.bright && ['off', 'ai'].every(m => Object.values(a16f[m]).every(Boolean) && Object.keys(a16f[m]).length === 4), JSON.stringify(a16f));
 } catch (e) { ok('test run', false, e.message); }
 ok('no page errors', !errs.length, errs.slice(0, 3).join(' | '));
 await b.close();

@@ -428,9 +428,9 @@ const LEN_SAY_LONG=/\b(?:smeared|smeary|blurry|mushy)\b|\b(?:bleed|bleeds|bleedi
 const DROP_PITCH=/\bdrop\b(?=(?: (?:it|them|those|that|this|(?:the|my) [a-z]+(?: [a-z]+)?))?(?: (?:a (?:bit|little|touch)|slightly|way|right))? (?:down|lower|an? octaves?|one octave|two octaves|by (?:an?|one) octave)\b)/g;
 const dropPitch=t=>String(t||'').replace(DROP_PITCH,'droppitch');
 /* the part's tone with the controls a track has: the high cut is what moves a pad's or a sub's top (the 6 kHz shelf alone barely does).
-   Darker = the high cut down (from open to 1.8 kHz, then 60% steps, never under 1.5 kHz; bass 1 kHz then down to 600 Hz) plus 3 dB off the
+   Darker = the high cut down (from open to 1.8 kHz, then 60% steps, never under 1.5 kHz; bass 1 kHz then 800 Hz) plus 3 dB off the
    shelf; brighter = a closed high cut opened, 12 dB more shelf and drive up 0.45 (to 0.5 at most) for sparkle (QA, 20 Dec AI-16 fix 1: 4-bar renders) */
-const LP_CAP={bass:1000,chords:1800,melody:1800}, LP_FLOOR={bass:600,chords:1500,melody:1500};
+const LP_CAP={bass:1000,chords:1800,melody:1800}, LP_FLOOR={bass:800,chords:1500,melody:1500}; /* 800 Hz is the lowest high cut a track has (TFX_DEF) */
 const hzSay=v=>v>=1000?(v/1000).toFixed(1).replace(/\.0$/,'')+' kHz':Math.round(v)+' Hz';
 function lpDown(T){ const cur=(T.fx&&T.fx.lp)||20000, fl=LP_FLOOR[T.role]||1500, want=Math.max(fl,Math.round(Math.min(cur*0.6,LP_CAP[T.role]||1800)/50)*50); return want<cur-1?want:null; }
 function lpOpen(T){ const cur=T.fx&&T.fx.lp; if(!cur||cur>=16000) return null; const v=Math.round(cur/0.6/50)*50; return T.role!=='bass'&&v>=3000||v>=16000?'off':v; }
@@ -448,6 +448,10 @@ function openHatFix(t){ if(!/\bopen hats\b/.test(t)) return null;
    like the open hats; kick, clap, snare and the rest stay identical (QA, 20 Dec AI-16 fix 1: it used to take highs off the whole drums) */
 function hatsLevelFix(t){ if(!/\bhats\b/.test(t)||/\bopen hats\b/.test(t)||DRUM_VOICE.filter(([k,re])=>re.test(t)).length!==1||ROLE_WORDS.some(([k,re])=>k!=='drums'&&re.test(t))) return null;
   const lv=levelFix(t); return lv&&(lv.actions||[]).some(a=>a.type==='groove'&&a.hatsLevel)?Object.assign({},lv,{role:'drums',open:true}):null; }
+/* "drop the chords down an octave", "bring the bass down an octave": the register move as a part comment, so a remove or a new part the AI
+   sends for it gives way to the same notes an octave lower (the guard in onePart; AI-16 fix 1) */
+function octaveComment(t){ t=dropPitch(t); if(!/\boctaves?\b/.test(t)) return null; const r=partEditFix(t,t), a=r&&(r.actions||[])[0]; if(!a||a.type!=='transpose') return null;
+  const T=findTrack(a.track); return T?Object.assign({},r,{role:T.role}):null; }
 /* an octave down under a low cut set for the old register thins the part (a melody from F4 to F3 under a 220 Hz cut): the cut follows the
    notes down to just under the new lowest note (never under the role's floor), so the moved part keeps its body (AI-16) */
 function cutFollow(T,semis){ const hp=T&&T.fx&&T.fx.hp, ns=(T&&T.events||[]).map(e=>+e.n).filter(isFinite); if(!hp||semis>=0||!ns.length) return null;
@@ -482,10 +486,10 @@ function partComment(t){
     if(reg>0&&hi+12<=ceil) return {actions:[{type:'transpose',track:T.id,semitones:12}],role,reply:`Moved the ${nm} up an octave, same notes and rhythm.`};
     /* deeper by tone: the high cut down, 6 dB more on the low shelf, 2 dB up on the fader and a lighter compressor so the lift comes through
        (the strip's compressor took most of a shelf boost back: +0.3 dB measured before; QA, 20 Dec AI-16 fix 1) */
-    if(reg<0&&role==='bass'){ const e=EQ(T,-3,6), lp=lpDown(T), c0=(T.fx&&T.fx.comp)||0, cut=c0>0.25?Math.round(c0*50):null, vol=(+T.vol||0)<0.999;
+    if(reg<0&&role==='bass'){ const e=EQ(T,-3,6), lp=lpDown(T), c0=(T.fx&&T.fx.comp)||0, cut=c0>0.25?Math.round(c0*50):null, v0=+T.vol||0, up=v0>0?40*Math.log10(Math.min(1,v0*Math.pow(10,2/40))/v0):0, vol=up>=0.3;
       if(!e.l&&!lp) return {actions:[],reply:`The bass is already as low and as deep as I’d take it (lowest note ${nn(lo)}, high cut ${hzSay((T.fx&&T.fx.lp)||20000)}). Try a deeper sound, like “put the bass on a sub bass”.`,role};
-      const A=[Object.assign(e.act,vol?{db:2}:{})].concat(lp?[{type:'track_fx',track:T.id,effect:'high cut',hz:lp}]:[],cut!=null?[{type:'track_fx',track:T.id,effect:'compressor',amount:cut}]:[]);
-      const bits=[e.l?`${e.l} dB more low end`:'',vol?'2 dB louder':'',lp?`the high cut down to ${hzSay(lp)}`:'',cut!=null?'a lighter compressor':''].filter(Boolean);
+      const A=[Object.assign(e.act,vol?{db:Math.round(up*10)/10}:{})].concat(lp?[{type:'track_fx',track:T.id,effect:'high cut',hz:lp}]:[],cut!=null?[{type:'track_fx',track:T.id,effect:'compressor',amount:cut}]:[]);
+      const bits=[e.l?`${e.l} dB more low end`:'',vol?`${dbTxt(up)} dB louder`:'',lp?`the high cut down to ${hzSay(lp)}`:'',cut!=null?'a lighter compressor':''].filter(Boolean);
       return {actions:A,role,tone:true,reply:`The bass already goes down to ${nn(lo)}, so an octave lower would go under E1. I made it deeper by tone instead: ${bits.length>1?bits.slice(0,-1).join(', ')+' and '+bits[bits.length-1]:bits[0]}, same notes.`}; }
     return {actions:[],role,reply:reg<0?`${The} already sits low (lowest note ${nn(lo)}), so an octave down would get muddy. Say “darker ${nm}” for a softer top instead.`:`${The} already sits high (top note ${nn(hi)}), so an octave up would get shrill. Say “brighter ${nm}” for more top instead.`}; }
   /* tone, same notes: darker = high cut down + 3 dB less shelf; brighter = a closed high cut opened, 12 dB more shelf and some drive */

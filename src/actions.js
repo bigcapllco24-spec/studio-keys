@@ -444,7 +444,7 @@ function onePart(list,depth){
   if(!depth) list=feelFix(list,said);
   /* AI-16: a register, tone, length or open-hat comment ("the melody is too high", "brighter chords", "the chords are too long", "the open hats
      are too loud") sent as a new, remade or second part: the offline brain's in-place edit of that part runs instead, with its own reply */
-  if(!depth&&typeof partComment==='function'){ try{ const pcm=partComment(askText(said)); if(pcm&&pcm.role&&!kept.has(pcm.role)){
+  if(!depth&&typeof partComment==='function'){ try{ const pcm=partComment(askText(said))||(typeof octaveComment==='function'?octaveComment(askText(said)):null); if(pcm&&pcm.role&&!kept.has(pcm.role)){
       const mine=new Set((pcm.actions||[]).map(a=>a.type)), mineOf=k=>(pcm.actions||[]).find(b=>b.type===k)||{}, g0=mineOf('groove'), gk=x=>JSON.stringify([x.open,x.hatsLevel||(typeof x.hats==='string'&&/^(quieter|softer|louder)$/i.test(x.hats)?x.hats:undefined)]);
       /* the same kind of action going the other way counts as wrong too: reshape shorter for "short and choppy", transpose up for "too high" (AI-16 fix 1);
          a tone comment's EQ or effect sent by the AI (a 6 kHz shelf you can't hear on a pad) gives way to the app's full tone move, as does a remove for "drop them down" */
