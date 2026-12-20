@@ -667,6 +667,29 @@ try {
     return R; });
   ok('AI-15 fix 1: mocked AI "make it half time at 160 bpm" plays 160 with the snare on 3 (reply says 160); "at 170 bpm" with the AI\'s halved 87 plays 170; "keep the tempo" stays 174; house "faster hats at 128" (AI and offline) plays 16ths at 128, "faster hats" alone keeps 124; "faster hats and add a clap" keeps the clap; a halved tempo and dubstep switch the user never asked for are dropped; offline "do the drums half-time and add an open hat" and "half time drums and a new bassline" keep both halves',
     a15b.tempo.bpm === 160 && a15b.tempo.back === '8' && a15b.tempo.said && a15b.t170.bpm === 170 && a15b.t170.said && a15b.keep === 174 && a15b.h128.bpm === 128 && a15b.h128.hats === '16th' && a15b.h128off.bpm === 128 && a15b.h128off.hats === '16th' && a15b.hOnly === 124 && a15b.clap.hats === '16th' && a15b.clap.back === 'clap' && a15b.bad.bpm === 174 && a15b.bad.style === 'dnb' && a15b.bad.back === '8' && a15b.off1.feel === 'half' && a15b.off1.open && a15b.off2.feel === 'half' && a15b.off2.bass, JSON.stringify(a15b));
+  // AI-16 (QA 20 Dec): a register, tone, length or open-hat comment about one part changes only that part, in place; offline and with the AI's wrong action
+  const a16 = await E(async () => { const W = ms => new Promise(r => setTimeout(r, ms)), R = {};
+    const setup = async () => { await newSong('Smoke AI-16'); ASSIST.engine = null; ASSIST.voice = false; ASSIST.focus = null; LAST_TEXT.text = ''; runActions([{ type: 'vibe', ref: 'Ben Böhmer' }, { type: 'add_drums', ref: 'Ben Böhmer', seed: 1601 }]); await W(40); runActions([{ type: 'add_bass', seed: 1602 }]); await W(40); runActions([{ type: 'add_chords', seed: 1603 }]); await W(40); runActions([{ type: 'add_melody', seed: 1604 }]); await W(40); loopStop(); };
+    const T = r => PROJ.tracks.find(t => t.role === r), ev = (t, f) => JSON.stringify(t.events.filter(f || (() => true)).map(e => [e.n, e.b, e.d, e.v]));
+    const sig = () => PROJ.tracks.map(t => t.role + ':' + ev(t) + ':' + JSON.stringify([t.vol, t.lo, t.mid, t.hi, t.fx, t.inst])), others = (a, b, role) => a.length === b.length && a.every((x, i) => x.startsWith(role + ':') || x === b[i]);
+    const run = async (text, acts) => { const u0 = UNDO.stack.length, s0 = sig(); if (acts) { ASSIST.engine = 'llama'; LAST_TEXT.text = text; try { runActions(acts); } finally { ASSIST.engine = null; LAST_TEXT.text = ''; } } else { await handleRequest(text); loopStop(); await W(30); } return { s0, s1: sig(), steps: UNDO.stack.length - u0, n: PROJ.tracks.length }; };
+    const hatO = e => e.n === 46, hatAny = e => [42, 44, 46, 51].includes(e.n);
+    for (const mode of ['off', 'ai']) { const o = R[mode] = {};
+      await setup(); let m0 = T('melody').events.map(e => [e.n, e.b]), x = await run('the melody is too high', mode === 'ai' && [{ type: 'add_melody' }]);
+      o.high = others(x.s0, x.s1, 'melody') && x.n === 4 && x.steps === 1 && T('melody').events.every((e, i) => e.n === m0[i][0] - 12 && e.b === m0[i][1]);
+      await setup(); let c0 = ev(T('chords')), h0 = T('chords').hi || 0; x = await run('make the chords darker', mode === 'ai' && [{ type: 'add_chords' }]);
+      o.dark = others(x.s0, x.s1, 'chords') && x.n === 4 && ev(T('chords')) === c0 && (T('chords').hi || 0) < h0;
+      await setup(); let b0 = T('bass').events.map(e => [e.n, e.b, e.d]), bh = T('bass').hi || 0; x = await run('make the bass deeper', mode === 'ai' && [{ type: 'add_bass' }]); const b1 = T('bass').events;
+      o.deep = others(x.s0, x.s1, 'bass') && x.n === 4 && b1.length === b0.length && b1.every((e, i) => e.b === b0[i][1] && e.d === b0[i][2]) && (b1.every((e, i) => e.n === b0[i][0] - 12) || b1.every((e, i) => e.n === b0[i][0]) && (T('bass').hi || 0) < bh);
+      await setup(); c0 = ev(T('chords')); b0 = ev(T('bass')); h0 = T('chords').hi || 0; x = await run('brighter chords', mode === 'ai' && [{ type: 'vary', track: 'chords', mood: 'happier' }]);
+      o.bright = others(x.s0, x.s1, 'chords') && ev(T('chords')) === c0 && ev(T('bass')) === b0 && (T('chords').hi || 0) > h0;
+      await setup(); let d0 = ev(T('drums'), e => !hatO(e)), o0 = T('drums').events.filter(hatO).map(e => [e.b, e.v]); x = await run('the open hats are too loud', mode === 'ai' && [{ type: 'hats', pattern: 'open' }]); const o1 = T('drums').events.filter(hatO);
+      o.open = others(x.s0, x.s1, 'drums') && ev(T('drums'), e => !hatO(e)) === d0 && o0.length > 0 && o1.length === o0.length && o1.every((e, i) => e.b === o0[i][0] && e.v < o0[i][1]) && x.steps === 1;
+      await setup(); d0 = ev(T('drums'), e => !hatAny(e)); let hh = ev(T('drums'), hatAny); x = await run('less busy hats', mode === 'ai' && [{ type: 'hats', pattern: 'slower' }]);
+      o.hats = others(x.s0, x.s1, 'drums') && ev(T('drums'), e => !hatAny(e)) === d0 && ev(T('drums'), hatAny) !== hh; }
+    return R; });
+  ok('AI-16: "the melody is too high" moves the melody down an octave (no new track), "make the chords darker" keeps the chord notes (no track added), "make the bass deeper" keeps the rhythm and moves only pitch or tone, "brighter chords" keeps the chord AND bass notes, "the open hats are too loud" changes only the open-hat velocities, "less busy hats" keeps every kick/snare/clap/perc note identical; offline and when the AI sends a new or remade part',
+    ['off', 'ai'].every(m => Object.values(a16[m]).every(Boolean) && Object.keys(a16[m]).length === 6), JSON.stringify(a16));
 } catch (e) { ok('test run', false, e.message); }
 ok('no page errors', !errs.length, errs.slice(0, 3).join(' | '));
 await b.close();
