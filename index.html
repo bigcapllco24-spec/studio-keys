@@ -5151,8 +5151,8 @@ function openHatFix(t){ if(!/\bopen hats\b/.test(t)) return null;
   const op=/\b(no|remove|kill|lose|delete|get rid of|take (?:out|away|off)|without|mute)\b(?: [a-z]+){0,3} open hats\b|\bopen hats (?:out|off|gone)\b/.test(t)?false
     :/\b(louder|turn(?: [a-z]+){0,3} up|bring(?: [a-z]+){0,3} up|too (?:quiet|soft)|can'?t hear|boost|more volume|up a bit)\b/.test(t)?'louder'
     :/\b(too loud|quieter|softer|less loud|turn(?: [a-z]+){0,3} down|bring(?: [a-z]+){0,3} down|tone down|too (?:much|harsh|bright|strong|hot)|lower|down a bit)\b/.test(t)?'quieter'
-    :/\b(less|fewer|too many|not so many|thin(?: out)?|reduce|cut down|sparser|half)\b/.test(t)?'fewer':null;
-  if(op===null) return null; /* "add open hats", "more open hats": the groove path adds them */
+    :/\b(less|fewer|too many|not so many|thin(?: out)?|reduce|cut down|sparser|halve|by half|half (?:of )?(?:them|the open hats|as many))\b/.test(t)?'fewer':null;
+  if(op===null||op!==false&&/\b(add|bring in|put in|give me|want|need)\b(?: [a-z]+){0,2} open hats\b/.test(t)) return null; /* "add open hats", "more open hats": the groove path adds them */
   if(/\b(mute)\b/.test(t)&&op===false&&typeof muteSoloFix==='function'){ const m=muteSoloFix(t); if(m) return m; }
   const D=PROJ.tracks.find(x=>x.role==='drums'&&x.kind==='notes');
   if(!D) return {actions:[],reply:'There’s no beat yet, so there are no open hats. Say “make a house beat” first.',role:'drums',open:true};
