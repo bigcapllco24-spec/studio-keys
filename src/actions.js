@@ -445,7 +445,12 @@ function onePart(list,depth){
   /* AI-16: a register, tone, length or open-hat comment ("the melody is too high", "brighter chords", "the chords are too long", "the open hats
      are too loud") sent as a new, remade or second part: the offline brain's in-place edit of that part runs instead, with its own reply */
   if(!depth&&typeof partComment==='function'){ try{ const pcm=partComment(askText(said)); if(pcm&&pcm.role&&!kept.has(pcm.role)){
-      const mine=new Set((pcm.actions||[]).map(a=>a.type)), want=JSON.stringify((pcm.actions||[]).find(b=>b.type==='groove')||null), bad=list.filter(a=>actRole(a)===pcm.role&&(pcm.open&&a.type==='groove'?JSON.stringify(a.open)!==JSON.stringify((JSON.parse(want)||{}).open):!mine.has(a.type))&&(/^(vary|notes|add_\w+|hats|groove|reshape|instrument|revert|convert|transpose|drum_pattern)$/.test(a.type)||pcm.open&&/^(mix|track_fx)$/.test(a.type)));
+      const mine=new Set((pcm.actions||[]).map(a=>a.type)), mineOf=k=>(pcm.actions||[]).find(b=>b.type===k)||{}, g0=mineOf('groove'), gk=x=>JSON.stringify([x.open,x.hatsLevel||(typeof x.hats==='string'&&/^(quieter|softer|louder)$/i.test(x.hats)?x.hats:undefined)]);
+      /* the same kind of action going the other way counts as wrong too: reshape shorter for "short and choppy", transpose up for "too high" (AI-16 fix 1);
+         a tone comment's EQ or effect sent by the AI (a 6 kHz shelf you can't hear on a pad) gives way to the app's full tone move, as does a remove for "drop them down" */
+      const differs=a=>a.type==='groove'&&pcm.open?gk(a)!==gk(g0):a.type==='reshape'&&mine.has('reshape')?String(a.do||a.how||'').slice(0,4)!==String(mineOf('reshape').do).slice(0,4):a.type==='transpose'&&mine.has('transpose')?Math.sign(+a.semitones||0)!==Math.sign(+mineOf('transpose').semitones||0):!mine.has(a.type);
+      const toneAct=a=>pcm.tone&&/^(mix|track_fx)$/.test(a.type)&&(actRole(a)===pcm.role||SONG_TRACK.test(String(a.track||''))||/^keys$/i.test(String(a.track||'')));
+      const bad=list.filter(a=>toneAct(a)||actRole(a)===pcm.role&&differs(a)&&(/^(vary|notes|add_\w+|hats|groove|reshape|instrument|revert|convert|transpose|drum_pattern|remove)$/.test(a.type)||pcm.open&&/^(mix|track_fx)$/.test(a.type)));
       if(bad.length){ list=list.filter(a=>!bad.includes(a)).concat((pcm.actions||[]).map(normAction).filter(a=>a&&ACT[a.type])); BATCH.local=pcm; BATCH.guardActs=(BATCH.guardActs||[]).concat(bad); } } }catch(e){ console.warn('part comment',e); } }
   for(let a of list){
     /* the drum change the words themselves ask for ("half time", "faster hats") is never dropped as "a part not named" */
@@ -632,8 +637,12 @@ const ACT={
     if(kind==='rolls'){ if(t.recipe.rolls||/^(trap|drill)$/.test(t.recipe.hats)){ songNote(`The hats already have rolls (${was}).`); BATCH.declined=true; return; }
       regenHats(t,t.recipe.hats==='none'?{hats:'8th',rolls:true}:{rolls:true}); return `Hat rolls: ${hatWord(t.recipe)}`; }
     const over=kind==='open'?{open:true}:kind==='shaker'?{shaker:true}:{hats:kind,rolls:false};
-    regenHats(t,over); return kind==='none'?'Hi-hats removed':`Hi-hats: ${t.desc}`; },
+    regenHats(t,over); if(regenHats.same&&(kind==='open'||kind==='shaker')) return sameHats(t,kind); return kind==='none'?'Hi-hats removed':`Hi-hats: ${t.desc}`; },
   groove(a){ const t=findTrack(a.track||'drums'); if(!t||t.role!=='drums') return;
+    /* "the hats are too loud", "louder hats": the hat hits only, about 4 dB by velocity; the AI's {"hats":"quieter"} means the same (AI-16 fix 1) */
+    if(typeof a.hats==='string'&&/^(quieter|softer|louder|lower|down|up)$/i.test(a.hats)&&a.hatsLevel==null){ a=Object.assign({},a,{hatsLevel:a.hats}); delete a.hats; }
+    if(a.hatsLevel!=null&&a.hatsLevel!==''){ const op=/^(louder|up|more|higher)$/i.test(String(a.hatsLevel))?'louder':'quieter', r1=hatsLevelEdit(t,op), rest=Object.assign({},a); delete rest.hatsLevel;
+      const more=Object.keys(rest).some(k=>!/^(type|track|seg|words)$/.test(k)&&rest[k]!=null); if(!more) return r1; const r2=ACT.groove(rest); return r1&&r2?`${r1}; ${r2}`:r1||r2; }
     /* "the open hats are too loud", "less open hats", "no open hats": only the open-hat hits change, on any drums (AI-16) */
     if(a.open===false||/^(quieter|softer|louder|fewer|less|none|remove)$/i.test(String(a.open||''))){ const op=a.open===false||/^(none|remove)$/i.test(a.open)?false:/^(quieter|softer)$/i.test(a.open)?'quieter':/^louder$/i.test(a.open)?'louder':'fewer';
       const r1=openHatsEdit(t,op), rest=Object.assign({},a); delete rest.open; const more=Object.keys(rest).some(k=>!/^(type|track|seg|words)$/.test(k)&&rest[k]!=null);
@@ -656,6 +665,7 @@ const ACT={
     const e0=clamp(Math.round(+t.recipe.energy||3),1,5);
     if(Object.keys(over).join()==='energy'&&clamp(Math.round(over.energy),1,5)===e0){ songNote(e0>=5?'The drums are already at full energy (5 of 5), so I left them. Want more percussion, 16th hats or a shaker?':'The drums are already as sparse as they go (1 of 5). Want the hats off, or a simpler kick?'); BATCH.declined=true; return; }
     if(a.fresh) regenTrack(t,{recipe:over}); else regenHats(t,over); BATCH.swingShown=over.swing!==undefined||BATCH.swingShown;
+    if(!a.fresh&&regenHats.same&&(over.open||over.shaker)&&Object.keys(over).every(k=>k==='open'||k==='shaker')) return sameHats(t,over.open?'open':'shaker');
     if(over.swing===undefined) return over.energy!==undefined&&Object.keys(over).length===1?`Drums ${over.energy>e0?'busier':'simpler'} (energy ${clamp(Math.round(over.energy),1,5)} of 5): ${t.desc}`:`Groove: ${t.desc}`;
     const sw=swingWords(+t.recipe.swing||0,prev); return Object.keys(over).length>1?`${sw}; ${t.desc}`:sw; },
   vary(a){ const t=findTrack(a.track||'drums'); if(!t) return;
@@ -686,8 +696,19 @@ const ACT={
     /* a new beat is always different from the one playing (the smoke test saw the same drums about 1 in 12 times) */
     const old=JSON.stringify(t.events.map(e=>[e.b,e.n,e.d])); let d=null; for(let i=0;i<6;i++){ d=regenTrack(t); if(JSON.stringify(t.events.map(e=>[e.b,e.n,e.d]))!==old) break; }
     return d?`${t.name}: ${d}`:null; },
-  add_bass(a){ a=Object.assign({},a,{instrument:instSaid(a)}); const {s,artist}=resolveVibe(a); adoptVibe(s,artist,a); ensureProg(); const id=resolveInst(a.instrument,'bass')||(artist&&artist.sounds.bass)||STYLES[s].bass, I=loadI(id), seed=+a.seed||newSeed();
-    const t=addPart({role:'bass',inst:id,gen:true,name:'Bassline',events:genBass(s,L_(),seed),seed,style:s,ref:artist?artist.name:undefined},Object.assign({},a,{replace:a.replace!==false&&!a.new})); freshShape(t); return `Bassline on ${I.name} in ${keyName(projectKey())}`; },
+  add_bass(a){ a=Object.assign({},a,{instrument:instSaid(a)}); const {s,artist}=resolveVibe(a); adoptVibe(s,artist,a); ensureProg(); const id=resolveInst(a.instrument,'bass')||(artist&&artist.sounds.bass)||STYLES[s].bass, I=loadI(id); let seed=+a.seed||newSeed(), bs;
+    /* a bassline in place of a generated one is never the same notes again (AI-16 fix 1: "add a deeper bassline" gave identical notes and said "Bassline on …"):
+       other takes, then the style's other bass patterns; "deeper" / "lower" puts it an octave down when every note stays at or above E1, and says so when it can't */
+    const rep=a.replace!==false&&!a.new, old=rep?partTrack('bass'):null, sig=E=>E.map(e=>Math.round(e.n)+'@'+(+e.b).toFixed(3)).join(' '), said=String(LAST_TEXT.text||'').toLowerCase();
+    const deep=/\b(deeper|lower|subbier)\b/.test(said)&&!/\b(higher|brighter)\b/.test(said), nn=n=>PC_NAMES[mod(n,12)].replace('♯',' sharp').replace('♭',' flat')+' '+(Math.floor(n/12)-1);
+    let ev=genBass(s,L_(),seed), lower=false; const oct=E=>{ const lo=Math.min(...E.map(e=>e.n)); return deep&&E.length&&lo-12>=28?E.map(e=>Object.assign({},e,{n:e.n-12})):E; };
+    const was=old&&old.gen&&old.events&&old.events.length?sig(old.events):null;
+    if(was&&sig(oct(ev))===was){ const alt=BASS_ALT[old.bs||(STYLES[s]||STYLES.house).bassStyle]||['sync','root8','offbeat']; for(let i=0;i<alt.length+3&&sig(oct(ev))===was;i++){ if(i<3){ seed=newSeed(); ev=genBass(s,L_(),seed,old.bs); } else { bs=alt[(i-3)%alt.length]; ev=genBass(s,L_(),seed,bs); } } }
+    if(was&&sig(oct(ev))===was){ songNote('A new bassline comes out with the same notes in this style, so I kept the one you have. Say “busier bass” or “new chords” for a different one.'); BATCH.declined=true; return; }
+    const ev2=oct(ev); lower=ev2!==ev; ev=ev2;
+    const t=addPart({role:'bass',inst:id,gen:true,name:'Bassline',events:ev,seed,style:s,ref:artist?artist.name:undefined},Object.assign({},a,{replace:rep})); freshShape(t); if(bs) t.bs=bs;
+    const lo=ev.length?Math.min(...ev.map(e=>e.n)):null, oldLo=old&&old.events&&old.events.length?Math.min(...old.events.map(e=>e.n)):null;
+    return `${was?'A new bassline':'Bassline'} on ${I.name} in ${keyName(projectKey())}${deep&&lo!=null?(lower?`, an octave lower (down to ${nn(lo)})`:oldLo!=null&&lo<oldLo?`, lower than before (down to ${nn(lo)})`:`; it already sits at the bottom (lowest note ${nn(lo)}), so it isn’t lower. Say “make the bass deeper” for more low end`):''}`; },
   add_chords(a){ a=Object.assign({},a,{instrument:instSaid(a)}); const {s,artist}=resolveVibe(a); adoptVibe(s,artist,a); ensureProg(); const id=resolveInst(a.instrument,'keys')||(artist&&artist.sounds.chords)||STYLES[s].chords, I=loadI(id), seed=+a.seed||newSeed();
     const held=/choir|strings|pad|organ|cello|brass|darkpad/i.test(id+' '+I.name), cs=held&&!/pads|seventh|sustain/.test(STYLES[s].chordStyle)?'pads':undefined;
     const t=addPart({role:'chords',inst:id,gen:true,name:a.instrument?I.name:'Chords',events:genChords(s,L_(),seed,cs),seed,style:s,ref:artist?artist.name:undefined},a); freshShape(t,cs); return `${t.name} (${t.isNew?'new track':'replaced'}) on ${I.name} in ${keyName(projectKey())}`; },
@@ -878,10 +899,25 @@ function partSet(s,t,on,piece){ const p=Object.assign({on:false,variant:'A'},s.p
 /* a hats change keeps every other drum hit exactly as it is (AI-16: "less busy hats" moved all 16 kicks' micro-timing): the beat is made
    again with the new hats, and only the hat notes of that new take replace the old hat notes. Kick, clap, snare and percussion stay. */
 const HAT_KEYS={hats:[42,46],rolls:[42,46],open:[46],shaker:[44],ride:[51]};
-function regenHats(t,over){ const keys=Object.keys(over||{}).filter(k=>over[k]!==undefined);
+function regenHats(t,over){ const keys=Object.keys(over||{}).filter(k=>over[k]!==undefined); regenHats.same=false;
   if(!t||t.role!=='drums'||!keys.length||keys.some(k=>!HAT_KEYS[k])) return regenTrack(t,{seed:t&&t.seed,recipe:over});
-  const set=new Set(); keys.forEach(k=>HAT_KEYS[k].forEach(n=>set.add(n))); const old=t.events.slice(), d=regenTrack(t,{seed:t.seed,recipe:over}); if(d==null) return d;
+  const set=new Set(); keys.forEach(k=>HAT_KEYS[k].forEach(n=>set.add(n))); const old=t.events.slice(), keep={recipe:t.recipe,desc:t.desc,seed:t.seed}, d=regenTrack(t,{seed:t.seed,recipe:over}); if(d==null) return d;
+  /* the same hat hits as before ("add open hats" when they are there): the drums stay exactly as they were, so no Undo step (AI-16 fix 1) */
+  const sig=L=>JSON.stringify(L.filter(e=>set.has(e.n)).map(e=>[e.n,+(+e.b).toFixed(4),+(+e.v||0).toFixed(3),+(+e.d||0).toFixed(4)]).sort((x,y)=>x[1]-y[1]||x[0]-y[0]));
+  if(sig(old)===sig(t.events)){ t.events=old; Object.assign(t,keep); regenHats.same=true; return d; }
   t.events=old.filter(e=>!set.has(e.n)).concat(t.events.filter(e=>set.has(e.n))).sort((a,b)=>a.b-b.b); return d; }
+regenHats.same=false;
+function sameHats(t,kind){ const n=t.events.filter(e=>drumPiece(e.n)===(kind==='open'?'hatO':'hatP')||kind==='shaker'&&e.n===44).length;
+  songNote(kind==='open'?`There are open hats in the beat already (${n} ${n===1?'hit':'hits'}), so nothing changed. Say “louder open hats” to bring them up, or “new drums” for another pattern.`:'There’s a shaker in the beat already, so nothing changed.'); BATCH.declined=true; }
+/* every hat hit (closed, pedal, open) about 4 dB by velocity: "the hats are too loud", "louder hats" (AI-16 fix 1). Every other drum note stays identical. */
+function hatsLevelEdit(t,op){ const H=t.events.filter(e=>/^hat[COP]$/.test(drumPiece(e.n))), n=H.length, up=op==='louder';
+  if(!n){ songNote(up?'There are no hi-hats in the drums to turn up. Say “add hats” for some.':'There are no hi-hats in the drums, so nothing changed.'); BATCH.declined=true; return; }
+  const vmax=Math.max(...H.map(e=>e.v||0)), vmin=Math.min(...H.map(e=>e.v||0));
+  if(up&&vmin>=0.99||!up&&vmax<=0.1){ songNote(up?'The hats are already at full level. Want the kick and clap a little quieter so they stand out?':'The hats are already almost silent. Say “no hats” to take them out.'); BATCH.declined=true; return; }
+  const k=up?1.6:0.55, s0=H.reduce((x,e)=>x+(e.v||0),0); H.forEach(e=>{ e.v=Math.round(clamp((e.v||0)*k,0.05,1)*1000)/1000; });
+  /* what the drum strip gives back: about 0.6 of the velocity change in dB (x0.55 measured -2.6 to -3.7 dB on three beats); hits already near full go up less */
+  const db=Math.round(Math.abs(0.6*20*Math.log10(H.reduce((x,e)=>x+e.v,0)/Math.max(1e-6,s0))));
+  return `Hi-hats about ${Math.max(1,db)} dB ${up?'louder':'quieter'} (${n} hits${up&&db<3?', most were already near full':''}), every other drum hit as it was`; }
 /* the open hats inside the drums, edited in place (AI-16): "quieter" / "louder" about 4 dB (velocity x0.55 / x1.6), "fewer" keeps every
    other hit, false removes them. Every other drum note stays identical (positions, velocities, micro-timing). */
 function openHatsEdit(t,op){ const isO=e=>drumPiece(e.n)==='hatO', O=t.events.filter(isO), n=O.length, pl=k=>k===1?'1 hit':k+' hits';

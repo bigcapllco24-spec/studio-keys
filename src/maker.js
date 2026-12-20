@@ -372,7 +372,7 @@ function partAsk(t){
 /* the part a shape word is about when several are named ("the melody is too busy make it simpler"): the one said last before it (QA, 22 Nov fix 4) */
 function roleBefore(t,re){ const m=re.exec(t); if(!m) return null; let best=null, at=-1; ROLE_WORDS.forEach(([k,r])=>{ const g=new RegExp(r.source,'g'); let x; while((x=g.exec(t))&&x.index<m.index){ if(x.index>at){ at=x.index; best=k; } } }); return best; }
 function partEditFix(t,raw){
-  const role=(ROLE_WORDS.find(([k,re])=>re.test(t))||[])[0], songW=/\b(intro|outro|drop|break|build|section|verse|chorus|bridge)\b/.test(t);
+  const role=(ROLE_WORDS.find(([k,re])=>re.test(t))||[])[0], songW=/\b(intro|outro|drop|break|build|section|verse|chorus|bridge)\b/.test(dropPitch(t)); /* "drop the chords down an octave" is a pitch move */
   if(/\b(go back to|back to|bring back|return to|restore|switch back to|undo) (the |my |that )?(previous|last|old|older|earlier|original|first|other)\b|\b(previous|last|old|other|first|original) (one|version|take|chords?|bass ?line|bass|melody|drums?|beat)( was| is| sounded| sounds)? better\b|\bi (liked|prefer(red)?|like|want) the (previous|last|old|other|first|original)\b|^\s*(no,? )?the other one\b|\b(bring|put|change) (it|that|them) back\b|\b(pehl[aei]|pahl[aei]|purane|purani|purana|pichh?l[aei]|original|first)\b.*\b(wapas|vapas|waapas|vaapas)\b|\b(wapas|vapas) (lao|laao|le aao|karo|kar do|do)\b.*\b(pehl[aei]|pahl[aei]|purane|purani|purana|pichh?l[aei])\b/.test(t)&&!songW)
     return {actions:[{type:'revert',track:role||undefined}]};
   if(!role||role==='voice'||songW) return null;
@@ -407,14 +407,33 @@ function partEditFix(t,raw){
 const PC_PART='(?:bass ?lines?|bass|chords?|pads?|harmony|melody|lead|hook|riff|tune)';
 const PC_NEW=/\b(add|another|second|layer|extra|new|different|fresh|change|replace|swap|switch|redo|rework|rewrite|regenerate|progressions?|happ(?:y|ier)|sad(?:der)?|moodier|moody|uplifting|euphoric|minor|major|something|instead|other)\b/;
 const PC_LEVEL=/\b(in the mix|volume|louder|quieter|softer|db|decibels?|fader|level|loud|quiet)\b/;
-const PC_VERB='(?:make|move|put|bring|take|drop|shift|play|have|keep|get)\\b(?: (?:the|my|it|that|this|them|those))?(?: [a-z]+){0,2} (?:a (?:bit|little|touch) |slightly |much |way |an? )?';
-const REG_DOWN=new RegExp('\\btoo (?:high|squeaky)\\b|\\bdeeper\\b|\\blower (?:in pitch|register|notes)\\b|\\b'+PC_VERB+'lower\\b|\\b'+PC_PART+'s? (?:a (?:bit|little|touch) |slightly )?lower\\b|\\blower '+PC_PART+'\\b|\\bpitch (?:it |them |the \\w+ )?down\\b');
+const PC_VERB='(?:make|move|put|bring|take|drop|shift|play|have|keep|get|lift|raise|push|bump|nudge|go|sit|knock)\\b(?: (?:the|my|it|that|this|them|those))?(?: [a-z]+){0,2} (?:a (?:bit|little|touch) |slightly |much |way |an? )?';
+const REG_DOWN=new RegExp('\\bdroppitch\\b|\\btoo (?:high|squeaky)\\b|\\bdeeper\\b|\\blower (?:in pitch|register|notes)\\b|\\b'+PC_VERB+'lower\\b|\\b'+PC_PART+'s? (?:a (?:bit|little|touch) |slightly )?lower\\b|\\blower '+PC_PART+'\\b|\\bpitch (?:it |them |the \\w+ )?down\\b');
 const REG_UP=new RegExp('\\btoo low (?:in pitch|in register|pitched)\\b|\\b(?:pitched|sits?|sitting) (?:way |a bit |a little )?too low\\b|\\btoo deep\\b|\\bhigher (?:in pitch|register|notes)\\b|\\b'+PC_VERB+'higher\\b|\\b'+PC_PART+'s? (?:a (?:bit|little|touch) |slightly )?higher\\b|\\bhigher '+PC_PART+'\\b|\\bpitch (?:it |them |the \\w+ )?up\\b');
 const TONE_DARK=/\b(darker|duller|mellower|(?:sound|sounds|make (?:it|them|the \w+)|bit|little|more) (?:dark|dull|mellow)|less (?:bright|brightness|harsh|highs?|top(?: end)?|treble|sparkle|air|fizz)|(?:take|cut|roll) (?:off |out |down )?(?:some (?:of )?)?(?:the )?(?:highs|top(?: end)?|treble))\b/;
 const TONE_BRIGHT=/\b(brighter|crisper|brighten(?: (?:it|them|that))?(?: up)?|more (?:air|sparkle|shine|highs|top(?: end)?|treble|presence|crisp(?:ness)?)|needs? (?:more |some )?(?:air|sparkle|shine|highs|top end|presence)|(?:too|so) (?:dark|dull|muffled))\b/;
 const LEN_SHORT=/\btoo (?:long|legato|sustained|held|smeared)\b|\bshorter\b|\bstaccato\b|\bchoppier\b|\bless sustain\b/;
 const LEN_LONG=/\btoo (?:short|staccato|choppy|clipped|plucky)\b|\blonger\b|\blegato\b|\bmore sustain\b|\bhold (?:them|it|the notes) (?:longer|out)\b/;
 const PC_SAY={bass:'bassline',chords:'chords',melody:'melody'};
+/* a tone said as a complaint ("the keys feel a bit dull", "the chords sound dark") asks for the opposite; "make them a bit dark" asks for it (AI-16 fix 1) */
+const TONE_ASK_DARK=/\b(?:make|want|give|go|turn)\b(?: [a-z]+){0,4} (?:dark|dull|mellow|darker|duller|mellower)\b/, TONE_ASK_BRIGHT=/\b(?:make|want|give|go|turn)\b(?: [a-z]+){0,4} (?:bright|crisp|brighter|crisper)\b/;
+const TONE_SAY_DULL=/\b(?:is|are|was|were|sounds?|feels?|seems?|gets?|getting|kinda|quite|very|really|too|so|bit|little|pretty)\b(?: (?:a|bit|little|kind|of|kinda|quite|very|really|so|way|too|pretty|super))* (?:dull|muffled|dark|lifeless|lacklustre|lackluster)\b/;
+const TONE_SAY_HARSH=/\b(?:harsh|shrill|piercing|tinny|too bright|too crisp|too sharp)\b/;
+/* "short", "choppy", "clipped" said as a complaint ("the chords are a bit short and choppy") = longer notes; "make them choppy" asks for shorter.
+   "smeared", "blurry", "the chords are long" = shorter ("washy" stays too much reverb, spaceFix) (QA, 20 Dec AI-16 fix 1) */
+const LEN_ASK_SHORT=/\b(?:make|want|give|go|more)\b(?: [a-z]+){0,3} (?:short|choppy|clipped|stabby|staccato)\b/;
+const LEN_SAY_SHORT=/\b(?:choppy|clipped|staccato-?y|stabby|cut off)\b|\b(?:is|are|was|were|sound|sounds|feel|feels|seem|seems|too)(?: (?:a|bit|little|lot|way|really|very|so|kind|of|kinda|quite|pretty|too))* short\b/;
+const LEN_SAY_LONG=/\b(?:smeared|smeary|blurry|mushy)\b|\b(?:bleed|bleeds|bleeding|run|runs|running|blur|blurs) into each other\b|\b(?:is|are|was|were|sound|sounds|feel|feels|seem|seems)(?: (?:a|bit|little|lot|way|really|very|so|kind|of|kinda|quite|pretty|too))* (?:long|legato|sustained)\b/;
+/* "drop the chords down", "drop them an octave": drop is a pitch move there, never remove ("drop the chords" alone still removes them) */
+const DROP_PITCH=/\bdrop\b(?=(?: (?:it|them|those|that|this|(?:the|my) [a-z]+(?: [a-z]+)?))?(?: (?:a (?:bit|little|touch)|slightly|way|right))? (?:down|lower|an? octaves?|one octave|two octaves|by (?:an?|one) octave)\b)/g;
+const dropPitch=t=>String(t||'').replace(DROP_PITCH,'droppitch');
+/* the part's tone with the controls a track has: the high cut is what moves a pad's or a sub's top (the 6 kHz shelf alone barely does).
+   Darker = the high cut down (from open to 1.8 kHz, then 60% steps, never under 1.5 kHz; bass 1 kHz then down to 600 Hz) plus 3 dB off the
+   shelf; brighter = a closed high cut opened, 12 dB more shelf and drive up 0.45 (to 0.5 at most) for sparkle (QA, 20 Dec AI-16 fix 1: 4-bar renders) */
+const LP_CAP={bass:1000,chords:1800,melody:1800}, LP_FLOOR={bass:600,chords:1500,melody:1500};
+const hzSay=v=>v>=1000?(v/1000).toFixed(1).replace(/\.0$/,'')+' kHz':Math.round(v)+' Hz';
+function lpDown(T){ const cur=(T.fx&&T.fx.lp)||20000, fl=LP_FLOOR[T.role]||1500, want=Math.max(fl,Math.round(Math.min(cur*0.6,LP_CAP[T.role]||1800)/50)*50); return want<cur-1?want:null; }
+function lpOpen(T){ const cur=T.fx&&T.fx.lp; if(!cur||cur>=16000) return null; const v=Math.round(cur/0.6/50)*50; return T.role!=='bass'&&v>=3000||v>=16000?'off':v; }
 function openHatFix(t){ if(!/\bopen hats\b/.test(t)) return null;
   const op=/\b(no|remove|kill|lose|delete|get rid of|take (?:out|away|off)|without|mute)\b(?: [a-z]+){0,3} open hats\b|\bopen hats (?:out|off|gone)\b/.test(t)?false
     :/\b(louder|turn(?: [a-z]+){0,3} up|bring(?: [a-z]+){0,3} up|too (?:quiet|soft)|can'?t hear|boost|more volume|up a bit)\b/.test(t)?'louder'
@@ -425,17 +444,28 @@ function openHatFix(t){ if(!/\bopen hats\b/.test(t)) return null;
   const D=PROJ.tracks.find(x=>x.role==='drums'&&x.kind==='notes');
   if(!D) return {actions:[],reply:'There’s no beat yet, so there are no open hats. Say “make a house beat” first.',role:'drums',open:true};
   return {actions:[{type:'groove',track:'drums',open:op}],role:'drums',open:true,reply:done=>done.length?done.join('. ').replace(/^./,c=>c.toUpperCase())+'.':''}; }
+/* "the hats are too loud", "quieter hats", "calm the hats down", "louder hats": the hat hits only (closed, pedal and open), about 4 dB by velocity,
+   like the open hats; kick, clap, snare and the rest stay identical (QA, 20 Dec AI-16 fix 1: it used to take highs off the whole drums) */
+function hatsLevelFix(t){ if(!/\bhats\b/.test(t)||/\bopen hats\b/.test(t)||DRUM_VOICE.filter(([k,re])=>re.test(t)).length!==1||ROLE_WORDS.some(([k,re])=>k!=='drums'&&re.test(t))) return null;
+  const lv=levelFix(t); return lv&&(lv.actions||[]).some(a=>a.type==='groove'&&a.hatsLevel)?Object.assign({},lv,{role:'drums',open:true}):null; }
 /* an octave down under a low cut set for the old register thins the part (a melody from F4 to F3 under a 220 Hz cut): the cut follows the
    notes down to just under the new lowest note (never under the role's floor), so the moved part keeps its body (AI-16) */
 function cutFollow(T,semis){ const hp=T&&T.fx&&T.fx.hp, ns=(T&&T.events||[]).map(e=>+e.n).filter(isFinite); if(!hp||semis>=0||!ns.length) return null;
   const f=440*Math.pow(2,(Math.min(...ns)+semis-69)/12), want=Math.max(T.role==='bass'||T.role==='drums'?20:60,Math.floor(f*0.85)); return hp>want+1?{type:'track_fx',track:T.id,effect:'low cut',amount:want}:null; }
 function partComment(t){
   { const oh=openHatFix(t); if(oh) return oh; }
+  { const hl=hatsLevelFix(t); if(hl) return hl; }
+  t=dropPitch(t);
   if(/\boctaves?\b|\bsemitones?\b|\b(intro|outro|drop|break|build|section|verse|chorus|bridge|loop|song|track|bars?)\b/.test(t)) return null; /* "an octave lower": partEditFix; a section or the song: their own paths */
-  const RS=ROLE_WORDS.filter(([k,re])=>re.test(t)&&k!=='voice').map(x=>x[0]); if(RS.length!==1) return null; const role=RS[0]; if(role==='drums') return null;
+  const RS=ROLE_WORDS.filter(([k,re])=>re.test(t)&&k!=='voice').map(x=>x[0]);
+  /* "the keys feel a bit dull": the chords (a track called keys or piano when there is one), never the whole mix (QA, 20 Dec AI-16 fix 1) */
+  if(!RS.length&&/\b(keys|piano|rhodes)\b/.test(t)){ const K=PROJ.tracks.find(x=>x.kind==='notes'&&/\b(keys|piano|rhodes)\b/i.test(x.name+' '+((INST.get(x.inst)||{}).name||''))); const r=K?K.role:partTrack('chords')?'chords':null; if(r) RS.push(r); }
+  if(RS.length!==1) return null; const role=RS[0]; if(role==='drums') return null;
   const fresh=PC_NEW.test(t), reg=PC_LEVEL.test(t)||fresh?0:REG_DOWN.test(t)&&!REG_UP.test(t)?-1:REG_UP.test(t)&&!REG_DOWN.test(t)?1:0;
-  const tone=!fresh&&!reg?(TONE_DARK.test(t)&&!TONE_BRIGHT.test(t)?-1:TONE_BRIGHT.test(t)&&!TONE_DARK.test(t)?1:0):0;
-  const len=!fresh&&!reg&&!tone&&!/\b(reverb|delay|echo|tail|release|decay)\b/.test(t)?(LEN_SHORT.test(t)&&!LEN_LONG.test(t)?'shorter':LEN_LONG.test(t)&&!LEN_SHORT.test(t)?'longer':null):null;
+  const tone=!fresh&&!reg?(TONE_ASK_DARK.test(t)?-1:TONE_ASK_BRIGHT.test(t)?1:TONE_SAY_DULL.test(t)&&!TONE_SAY_HARSH.test(t)?1
+    :TONE_DARK.test(t)&&!TONE_BRIGHT.test(t)?-1:TONE_BRIGHT.test(t)&&!TONE_DARK.test(t)?1:0):0;
+  const len=!fresh&&!reg&&!tone&&!/\b(reverb|delay|echo|tail|release|decay)\b/.test(t)?(LEN_ASK_SHORT.test(t)?'shorter':LEN_SAY_SHORT.test(t)&&!LEN_SAY_LONG.test(t)?'longer':LEN_SAY_LONG.test(t)&&!LEN_SAY_SHORT.test(t)?'shorter'
+    :LEN_SHORT.test(t)&&!LEN_LONG.test(t)?'shorter':LEN_LONG.test(t)&&!LEN_SHORT.test(t)?'longer':null):null;
   /* "the melody is too low": most people mean its level; it stays a fader move, and the reply offers the octave */
   const lowLvl=!reg&&!tone&&!len&&/\btoo low\b/.test(t)&&!fresh;
   if(!reg&&!tone&&!len&&!lowLvl) return null;
@@ -450,15 +480,24 @@ function partComment(t){
     const floor={bass:28,chords:40,melody:45}[role], ceil={bass:64,chords:96,melody:100}[role];
     if(reg<0&&lo-12>=floor){ const cf=cutFollow(T,-12); return {actions:[{type:'transpose',track:T.id,semitones:-12}].concat(cf?[cf]:[]),role,reply:`Moved the ${nm} down an octave, same notes and rhythm${cf?`; its low cut follows to ${cf.amount} Hz so the low notes keep their body`:''}.`}; }
     if(reg>0&&hi+12<=ceil) return {actions:[{type:'transpose',track:T.id,semitones:12}],role,reply:`Moved the ${nm} up an octave, same notes and rhythm.`};
-    if(reg<0&&role==='bass'){ const e=EQ(T,-3,2); if(!e.h&&!e.l) return {actions:[],reply:`The bass is already as low and as dark as I’d take it (lowest note ${nn(lo)}). Try a deeper sound, like “put the bass on a sub bass”.`,role};
-      return {actions:[e.act],role,reply:`The bass already goes down to ${nn(lo)}, so an octave lower would go under E1. I made it deeper by tone instead: ${e.h?`${-e.h} dB less highs`:''}${e.h&&e.l?' and ':''}${e.l?`${e.l} dB more low end`:''}, same notes.`}; }
+    /* deeper by tone: the high cut down, 6 dB more on the low shelf, 2 dB up on the fader and a lighter compressor so the lift comes through
+       (the strip's compressor took most of a shelf boost back: +0.3 dB measured before; QA, 20 Dec AI-16 fix 1) */
+    if(reg<0&&role==='bass'){ const e=EQ(T,-3,6), lp=lpDown(T), c0=(T.fx&&T.fx.comp)||0, cut=c0>0.25?Math.round(c0*50):null, vol=(+T.vol||0)<0.999;
+      if(!e.l&&!lp) return {actions:[],reply:`The bass is already as low and as deep as I’d take it (lowest note ${nn(lo)}, high cut ${hzSay((T.fx&&T.fx.lp)||20000)}). Try a deeper sound, like “put the bass on a sub bass”.`,role};
+      const A=[Object.assign(e.act,vol?{db:2}:{})].concat(lp?[{type:'track_fx',track:T.id,effect:'high cut',hz:lp}]:[],cut!=null?[{type:'track_fx',track:T.id,effect:'compressor',amount:cut}]:[]);
+      const bits=[e.l?`${e.l} dB more low end`:'',vol?'2 dB louder':'',lp?`the high cut down to ${hzSay(lp)}`:'',cut!=null?'a lighter compressor':''].filter(Boolean);
+      return {actions:A,role,tone:true,reply:`The bass already goes down to ${nn(lo)}, so an octave lower would go under E1. I made it deeper by tone instead: ${bits.length>1?bits.slice(0,-1).join(', ')+' and '+bits[bits.length-1]:bits[0]}, same notes.`}; }
     return {actions:[],role,reply:reg<0?`${The} already sits low (lowest note ${nn(lo)}), so an octave down would get muddy. Say “darker ${nm}” for a softer top instead.`:`${The} already sits high (top note ${nn(hi)}), so an octave up would get shrill. Say “brighter ${nm}” for more top instead.`}; }
-  /* tone: the part's highs, same notes ("brighter" also opens a closed high cut, as on main) */
-  const e=EQ(T,tone*3,0), A=e.h?[e.act]:[]; let open='';
-  if(tone>0){ const lp=T.fx&&T.fx.lp; if(lp&&lp<16000){ const v=Math.min(20000,Math.round(lp*1.5)); A.push({type:'track_fx',track:T.id,effect:'high cut',amount:v}); open=` and the high cut opened to ${v>=1000?(v/1000).toFixed(1)+' kHz':v+' Hz'}`; } }
+  /* tone, same notes: darker = high cut down + 3 dB less shelf; brighter = a closed high cut opened, 12 dB more shelf and some drive */
   if(typeof ASSIST!=='undefined') ASSIST.lastTone={role,kind:tone<0?'harsh':'dull'};
-  if(!A.length) return {actions:[],role,reply:`${The} ${pl?'are':'is'} already as ${tone<0?'dark':'bright'} as the EQ goes (${tone<0?'-':'+'}${EQ_DB} dB of highs). Try a ${tone<0?'softer':'brighter'} sound instead.`};
-  return {actions:A,role,reply:`${tone<0?'Darker':'Brighter'} ${nm}: ${e.h?`${Math.abs(e.h)} dB ${tone<0?'less':'more'} highs`:''}${e.h&&open?open:open.replace(/^ and /,'')}, same notes. Say “${tone<0?'darker':'brighter'}” again to go further.`}; }
+  const A=[], bits=[];
+  if(tone<0){ const lp=lpDown(T), e=EQ(T,-3,0); if(lp){ A.push({type:'track_fx',track:T.id,effect:'high cut',hz:lp}); bits.push(`the high cut down to ${hzSay(lp)}`); } if(e.h){ A.push(e.act); bits.push(`${-e.h} dB less top`); } }
+  else { const op=lpOpen(T), e=EQ(T,12,0), d0=+((T.fx&&T.fx.drive)||0), d1=Math.round(Math.min(0.5,d0+0.45)*100)/100;
+    if(op){ A.push(op==='off'?{type:'track_fx',track:T.id,effect:'high cut',remove:true}:{type:'track_fx',track:T.id,effect:'high cut',hz:op}); bits.push(op==='off'?'the high cut opened all the way':`the high cut opened to ${hzSay(op)}`); }
+    if(e.h){ A.push(e.act); bits.push(`${e.h} dB more top`); }
+    if(d1>d0+0.01){ A.push({type:'track_fx',track:T.id,effect:'drive',amount:Math.round(d1*100)}); bits.push('some saturation for sparkle'); } }
+  if(!A.length) return {actions:[],role,tone:true,reply:`${The} ${pl?'are':'is'} already as ${tone<0?'dark':'bright'} as I’d take ${pl?'them':'it'}${tone<0?` (high cut at ${hzSay((T.fx&&T.fx.lp)||20000)}, ${Math.round(+T.hi||0)} dB of top)`:''}. Try a ${tone<0?'softer':'brighter'} sound instead.`};
+  return {actions:A,role,tone:true,reply:`${tone<0?'Darker':'Brighter'} ${nm}: ${bits.length>1?bits.slice(0,-1).join(', ')+' and '+bits[bits.length-1]:bits[0]}, same notes. Say “${tone<0?'darker':'brighter'}” again to go further.`}; }
 /* a short follow-up that only gives a side ("a bit more to the left", "to the right", "back to the middle"). A lone "right" is
    a musician agreeing ("right", "ok right"), so it pans only right after a pan; "left" is never a yes, so it still pans (QA, 22 Nov AI-14 fix 3); "hard right", "right side",
    "all the way left" are never a yes either (QA, 22 Nov AI-14 re-check 2) */
@@ -651,6 +690,7 @@ function levelFix(t){
     list.forEach(T=>{ if(c<90) A.push({type:'track_fx',track:T.id,effect:'compressor',change:20}); if(bd) A.push({type:'mix',track:T.id,eq:{[band]:bd}}); });
     if(!A.length) return {actions:[],reply:`${Part} is already as punchy as I’d push it. Try “${dv?dv[0]+' louder':part.replace(/^the /,'')+' louder'}”.`};
     return {actions:A,reply:`Punchier ${part.replace(/^the /,'')}: ${c<90?`compressor on ${role==='drums'?'the drums':part} up to ${Math.min(100,c+20)}%`:''}${c<90&&bd?' and ':''}${bd?`${bd} dB more ${band==='low'?'low end':'mids'}`:''}, same ${role==='drums'?'pattern':'notes'}.`}; }
+  if(dv&&dv[0]==='hats'&&list.some(x=>x.kind==='notes')) return {actions:[{type:'groove',track:'drums',hatsLevel:up?'louder':'quieter'}],reply:done=>done.length?done.join('. ').replace(/^./,c=>c.toUpperCase())+'.':''};
   if(dv){ const want=sign*(small?2:big?5:3), d=eqStep(list[0],dv[2],want), bandW=dv[2]==='low'?'low end':dv[2]==='mid'?'mids':'highs';
     if(!d) return {actions:[],reply:`The drums’ ${bandW} are already as ${up?'high':'low'} as they go (${up?'+':'-'}${EQ_DB} dB). Try “drums ${up?'louder':'quieter'}”.`};
     list.forEach(T=>A.push({type:'mix',track:T.id,eq:{[dv[2]]:d}}));
