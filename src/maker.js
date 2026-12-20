@@ -137,7 +137,7 @@ function panMany(t){ const RS=ROLE_WORDS.filter(([k])=>k!=='voice').map(([k,re])
   ASSIST.lastPan={id:null,text:String(LAST_TEXT.text||'')}; return {actions:A,reply:list(said.map((x,j)=>j?x.replace(/^Panned /,''):x))+(A.length?', same notes.':'.')}; }
 /* ---- space: "it sounds too dry", "the chords are too dry", "give it more space"; "it's too wet" the other way. Reverb on the parts that
    carry it (chords, melody, vocals), a step at a time; bass and drums stay dry unless they are named (QA, 22 Nov bug 4). ---- */
-function spaceFix(t){ const dry=/\b(too dry|so dry|very dry|sounds? dry|bit dry|kinda dry|dry sounding|needs? (?:more )?(?:space|room|air|depth|ambience)|more (?:space|room|ambience|depth)|more spacious|feels? (?:flat|small)|sounds? (?:flat|small|boxed in))\b/.test(t)&&!/\b(drier|less|reduce|too wet|too much)\b/.test(t);
+function spaceFix(t){ const dry=/\b(too dry|so dry|very dry|sounds? dry|bit dry|kinda dry|dry sounding|needs? (?:more )?(?:space|room|depth|ambience)|more (?:space|room|ambience|depth)|more spacious|feels? (?:flat|small)|sounds? (?:flat|small|boxed in))\b/.test(t)&&!/\b(drier|less|reduce|too wet|too much)\b/.test(t);
   const wet=!dry&&/\b(too wet|so wet|too much reverb|too washy|washy|too much space|too roomy|drier|dry it up)\b/.test(t); if(!dry&&!wet) return null;
   if(/\b(reverb|delay|echo)\b/.test(t)&&!/\btoo much reverb\b/.test(t)) return null; /* the effect named: the effect rules */
   if(!PROJ.tracks.length) return {actions:[],reply:'There’s nothing in the song yet. Say “make a house beat” to start.'};
@@ -261,6 +261,7 @@ function brainCore(raw,sws){
         A.push({type:'track_fx',track:tr==='drums'?'drums':tr,effect:k==='width'?'width':w,amount,change,remove:off}); });
       return {actions:A}; } }
   { const q=askFix(t,raw); if(q) return q; }
+  { const pc=partComment(t); if(pc) return pc; } /* AI-16: register, tone, length and open-hat comments edit the part that is there */
   { const pe=partEditFix(t,raw); if(pe) return pe; }
   { const sl=sectionSayFix(t); if(sl) return sl; }
   { const tone=toneFix(t); if(tone) return tone; }
@@ -398,6 +399,62 @@ function partEditFix(t,raw){
     if(inst&&!fresh) return {actions:[inst]};
     return {actions:[{type:'vary',track:role,mood:moodSaid(t)||undefined}].concat(inst?[inst]:[])}; }
   return null; }
+/* ---------- AI-16: a register, tone, length or open-hat comment about ONE part that exists changes only that part, in the way asked ----------
+   "the melody is too high" = the same notes an octave down (the bass only while every note stays at or above E1, else deeper by tone);
+   "darker chords" = 3 dB less highs, "brighter chords" = 3 dB more (main's behaviour), same notes; "the chords are too long" = shorter notes;
+   "the open hats are too loud" = only the open-hat hits about 4 dB softer. Never a second copy and never new notes (QA, 20 Dec 2026).
+   New notes only when the words ask for them ("new chords", "darker progression", "happier chords", "another bassline"). */
+const PC_PART='(?:bass ?lines?|bass|chords?|pads?|harmony|melody|lead|hook|riff|tune)';
+const PC_NEW=/\b(add|another|second|layer|extra|new|different|fresh|change|replace|swap|switch|redo|rework|rewrite|regenerate|progressions?|happ(?:y|ier)|sad(?:der)?|moodier|moody|uplifting|euphoric|minor|major|something|instead|other)\b/;
+const PC_LEVEL=/\b(in the mix|volume|louder|quieter|softer|db|decibels?|fader|level|loud|quiet)\b/;
+const PC_VERB='(?:make|move|put|bring|take|drop|shift|play|have|keep|get)\\b(?: (?:the|my|it|that|this|them|those))?(?: [a-z]+){0,2} (?:a (?:bit|little|touch) |slightly |much |way |an? )?';
+const REG_DOWN=new RegExp('\\btoo (?:high|squeaky)\\b|\\bdeeper\\b|\\blower (?:in pitch|register|notes)\\b|\\b'+PC_VERB+'lower\\b|\\b'+PC_PART+'s? (?:a (?:bit|little|touch) |slightly )?lower\\b|\\blower '+PC_PART+'\\b|\\bpitch (?:it |them |the \\w+ )?down\\b');
+const REG_UP=new RegExp('\\btoo low (?:in pitch|in register|pitched)\\b|\\b(?:pitched|sits?|sitting) (?:way |a bit |a little )?too low\\b|\\btoo deep\\b|\\bhigher (?:in pitch|register|notes)\\b|\\b'+PC_VERB+'higher\\b|\\b'+PC_PART+'s? (?:a (?:bit|little|touch) |slightly )?higher\\b|\\bhigher '+PC_PART+'\\b|\\bpitch (?:it |them |the \\w+ )?up\\b');
+const TONE_DARK=/\b(darker|duller|mellower|(?:sound|sounds|make (?:it|them|the \w+)|bit|little|more) (?:dark|dull|mellow)|less (?:bright|brightness|harsh|highs?|top(?: end)?|treble|sparkle|air|fizz)|(?:take|cut|roll) (?:off |out |down )?(?:some (?:of )?)?(?:the )?(?:highs|top(?: end)?|treble))\b/;
+const TONE_BRIGHT=/\b(brighter|crisper|brighten(?: (?:it|them|that))?(?: up)?|more (?:air|sparkle|shine|highs|top(?: end)?|treble|presence|crisp(?:ness)?)|needs? (?:more |some )?(?:air|sparkle|shine|highs|top end|presence)|(?:too|so) (?:dark|dull|muffled))\b/;
+const LEN_SHORT=/\btoo (?:long|legato|sustained|held|smeared)\b|\bshorter\b|\bstaccato\b|\bchoppier\b|\bless sustain\b/;
+const LEN_LONG=/\btoo (?:short|staccato|choppy|clipped|plucky)\b|\blonger\b|\blegato\b|\bmore sustain\b|\bhold (?:them|it|the notes) (?:longer|out)\b/;
+const PC_SAY={bass:'bassline',chords:'chords',melody:'melody'};
+function openHatFix(t){ if(!/\bopen hats\b/.test(t)) return null;
+  const op=/\b(no|remove|kill|lose|delete|get rid of|take (?:out|away|off)|without|mute)\b(?: [a-z]+){0,3} open hats\b|\bopen hats (?:out|off|gone)\b/.test(t)?false
+    :/\b(louder|turn(?: [a-z]+){0,3} up|bring(?: [a-z]+){0,3} up|too (?:quiet|soft)|can'?t hear|boost|more volume|up a bit)\b/.test(t)?'louder'
+    :/\b(too loud|quieter|softer|less loud|turn(?: [a-z]+){0,3} down|bring(?: [a-z]+){0,3} down|tone down|too (?:much|harsh|bright|strong|hot)|lower|down a bit)\b/.test(t)?'quieter'
+    :/\b(less|fewer|too many|not so many|thin(?: out)?|reduce|cut down|sparser|half)\b/.test(t)?'fewer':null;
+  if(op===null) return null; /* "add open hats", "more open hats": the groove path adds them */
+  if(/\b(mute)\b/.test(t)&&op===false&&typeof muteSoloFix==='function'){ const m=muteSoloFix(t); if(m) return m; }
+  const D=PROJ.tracks.find(x=>x.role==='drums'&&x.kind==='notes');
+  if(!D) return {actions:[],reply:'There’s no beat yet, so there are no open hats. Say “make a house beat” first.',role:'drums',open:true};
+  return {actions:[{type:'groove',track:'drums',open:op}],role:'drums',open:true,reply:done=>done.length?done.join('. ').replace(/^./,c=>c.toUpperCase())+'.':''}; }
+function partComment(t){
+  { const oh=openHatFix(t); if(oh) return oh; }
+  if(/\boctaves?\b|\bsemitones?\b|\b(intro|outro|drop|break|build|section|verse|chorus|bridge|loop|song|track|bars?)\b/.test(t)) return null; /* "an octave lower": partEditFix; a section or the song: their own paths */
+  const RS=ROLE_WORDS.filter(([k,re])=>re.test(t)&&k!=='voice').map(x=>x[0]); if(RS.length!==1) return null; const role=RS[0]; if(role==='drums') return null;
+  const fresh=PC_NEW.test(t), reg=PC_LEVEL.test(t)||fresh?0:REG_DOWN.test(t)&&!REG_UP.test(t)?-1:REG_UP.test(t)&&!REG_DOWN.test(t)?1:0;
+  const tone=!fresh&&!reg?(TONE_DARK.test(t)&&!TONE_BRIGHT.test(t)?-1:TONE_BRIGHT.test(t)&&!TONE_DARK.test(t)?1:0):0;
+  const len=!fresh&&!reg&&!tone&&!/\b(reverb|delay|echo|tail|release|decay)\b/.test(t)?(LEN_SHORT.test(t)&&!LEN_LONG.test(t)?'shorter':LEN_LONG.test(t)&&!LEN_SHORT.test(t)?'longer':null):null;
+  /* "the melody is too low": most people mean its level; it stays a fader move, and the reply offers the octave */
+  const lowLvl=!reg&&!tone&&!len&&/\btoo low\b/.test(t)&&!fresh;
+  if(!reg&&!tone&&!len&&!lowLvl) return null;
+  const T=partTrack(role), nm=PC_SAY[role], pl=role==='chords', The='The '+nm;
+  if(!T) return {actions:[],reply:`There’s no ${nm} in the song yet, so there’s nothing to change. Want me to add ${pl?'some':'one'}?`,role};
+  if(lowLvl){ const lv=levelFix(t); if(!lv) return null; const r0=typeof lv.reply==='string'?lv.reply:''; return Object.assign({},lv,{role,reply:r0?r0+' If you meant the pitch, say “up an octave”.':lv.reply}); }
+  if(len) return {actions:[{type:'reshape',track:T.id,do:len}],role,reply:done=>done.length?`${len==='shorter'?'Shorter':'Longer'} ${pl?'chord':nm} notes: ${len==='shorter'?'tighter':'held'}, same ${pl?'chords':'notes'} and rhythm.`:''};
+  const ns=(T.events||[]).map(e=>+e.n).filter(isFinite), lo=ns.length?Math.min(...ns):null, hi=ns.length?Math.max(...ns):null;
+  const nn=n=>{ const s=PC_NAMES[mod(n,12)].replace('♯',' sharp').replace('♭',' flat'); return s+(Math.floor(n/12)-1); };
+  const EQ=(T,d,lowD)=>{ const h0=Math.round(+T.hi||0), h1=clamp(h0+d,-EQ_DB,EQ_DB), l0=Math.round(+T.lo||0), l1=lowD?clamp(l0+lowD,-EQ_DB,EQ_DB):l0; return {h:h1-h0,l:l1-l0,act:{type:'mix',track:T.id,eq:Object.assign({},h1!==h0?{high:h1-h0}:{},l1!==l0?{low:l1-l0}:{})}}; };
+  if(reg){ if(!ns.length) return {actions:[],reply:`${The} has no notes yet.`,role};
+    const floor={bass:28,chords:40,melody:45}[role], ceil={bass:64,chords:96,melody:100}[role];
+    if(reg<0&&lo-12>=floor) return {actions:[{type:'transpose',track:T.id,semitones:-12}],role,reply:`Moved the ${nm} down an octave, same notes and rhythm.`};
+    if(reg>0&&hi+12<=ceil) return {actions:[{type:'transpose',track:T.id,semitones:12}],role,reply:`Moved the ${nm} up an octave, same notes and rhythm.`};
+    if(reg<0&&role==='bass'){ const e=EQ(T,-3,2); if(!e.h&&!e.l) return {actions:[],reply:`The bass is already as low and as dark as I’d take it (lowest note ${nn(lo)}). Try a deeper sound, like “put the bass on a sub bass”.`,role};
+      return {actions:[e.act],role,reply:`The bass already goes down to ${nn(lo)}, so an octave lower would go under E1. I made it deeper by tone instead: ${e.h?`${-e.h} dB less highs`:''}${e.h&&e.l?' and ':''}${e.l?`${e.l} dB more low end`:''}, same notes.`}; }
+    return {actions:[],role,reply:reg<0?`${The} already sits low (lowest note ${nn(lo)}), so an octave down would get muddy. Say “darker ${nm}” for a softer top instead.`:`${The} already sits high (top note ${nn(hi)}), so an octave up would get shrill. Say “brighter ${nm}” for more top instead.`}; }
+  /* tone: the part's highs, same notes ("brighter" also opens a closed high cut, as on main) */
+  const e=EQ(T,tone*3,0), A=e.h?[e.act]:[]; let open='';
+  if(tone>0){ const lp=T.fx&&T.fx.lp; if(lp&&lp<16000){ const v=Math.min(20000,Math.round(lp*1.5)); A.push({type:'track_fx',track:T.id,effect:'high cut',amount:v}); open=` and the high cut opened to ${v>=1000?(v/1000).toFixed(1)+' kHz':v+' Hz'}`; } }
+  if(typeof ASSIST!=='undefined') ASSIST.lastTone={role,kind:tone<0?'harsh':'dull'};
+  if(!A.length) return {actions:[],role,reply:`${The} ${pl?'are':'is'} already as ${tone<0?'dark':'bright'} as the EQ goes (${tone<0?'-':'+'}${EQ_DB} dB of highs). Try a ${tone<0?'softer':'brighter'} sound instead.`};
+  return {actions:A,role,reply:`${tone<0?'Darker':'Brighter'} ${nm}: ${e.h?`${Math.abs(e.h)} dB ${tone<0?'less':'more'} highs`:''}${e.h&&open?open:open.replace(/^ and /,'')}, same notes. Say “${tone<0?'darker':'brighter'}” again to go further.`}; }
 /* a short follow-up that only gives a side ("a bit more to the left", "to the right", "back to the middle"). A lone "right" is
    a musician agreeing ("right", "ok right"), so it pans only right after a pan; "left" is never a yes, so it still pans (QA, 22 Nov AI-14 fix 3); "hard right", "right side",
    "all the way left" are never a yes either (QA, 22 Nov AI-14 re-check 2) */

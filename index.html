@@ -4869,7 +4869,7 @@ function panMany(t){ const RS=ROLE_WORDS.filter(([k])=>k!=='voice').map(([k,re])
   ASSIST.lastPan={id:null,text:String(LAST_TEXT.text||'')}; return {actions:A,reply:list(said.map((x,j)=>j?x.replace(/^Panned /,''):x))+(A.length?', same notes.':'.')}; }
 /* ---- space: "it sounds too dry", "the chords are too dry", "give it more space"; "it's too wet" the other way. Reverb on the parts that
    carry it (chords, melody, vocals), a step at a time; bass and drums stay dry unless they are named (QA, 22 Nov bug 4). ---- */
-function spaceFix(t){ const dry=/\b(too dry|so dry|very dry|sounds? dry|bit dry|kinda dry|dry sounding|needs? (?:more )?(?:space|room|air|depth|ambience)|more (?:space|room|ambience|depth)|more spacious|feels? (?:flat|small)|sounds? (?:flat|small|boxed in))\b/.test(t)&&!/\b(drier|less|reduce|too wet|too much)\b/.test(t);
+function spaceFix(t){ const dry=/\b(too dry|so dry|very dry|sounds? dry|bit dry|kinda dry|dry sounding|needs? (?:more )?(?:space|room|depth|ambience)|more (?:space|room|ambience|depth)|more spacious|feels? (?:flat|small)|sounds? (?:flat|small|boxed in))\b/.test(t)&&!/\b(drier|less|reduce|too wet|too much)\b/.test(t);
   const wet=!dry&&/\b(too wet|so wet|too much reverb|too washy|washy|too much space|too roomy|drier|dry it up)\b/.test(t); if(!dry&&!wet) return null;
   if(/\b(reverb|delay|echo)\b/.test(t)&&!/\btoo much reverb\b/.test(t)) return null; /* the effect named: the effect rules */
   if(!PROJ.tracks.length) return {actions:[],reply:'There’s nothing in the song yet. Say “make a house beat” to start.'};
@@ -4993,6 +4993,7 @@ function brainCore(raw,sws){
         A.push({type:'track_fx',track:tr==='drums'?'drums':tr,effect:k==='width'?'width':w,amount,change,remove:off}); });
       return {actions:A}; } }
   { const q=askFix(t,raw); if(q) return q; }
+  { const pc=partComment(t); if(pc) return pc; } /* AI-16: register, tone, length and open-hat comments edit the part that is there */
   { const pe=partEditFix(t,raw); if(pe) return pe; }
   { const sl=sectionSayFix(t); if(sl) return sl; }
   { const tone=toneFix(t); if(tone) return tone; }
@@ -5130,6 +5131,62 @@ function partEditFix(t,raw){
     if(inst&&!fresh) return {actions:[inst]};
     return {actions:[{type:'vary',track:role,mood:moodSaid(t)||undefined}].concat(inst?[inst]:[])}; }
   return null; }
+/* ---------- AI-16: a register, tone, length or open-hat comment about ONE part that exists changes only that part, in the way asked ----------
+   "the melody is too high" = the same notes an octave down (the bass only while every note stays at or above E1, else deeper by tone);
+   "darker chords" = 3 dB less highs, "brighter chords" = 3 dB more (main's behaviour), same notes; "the chords are too long" = shorter notes;
+   "the open hats are too loud" = only the open-hat hits about 4 dB softer. Never a second copy and never new notes (QA, 20 Dec 2026).
+   New notes only when the words ask for them ("new chords", "darker progression", "happier chords", "another bassline"). */
+const PC_PART='(?:bass ?lines?|bass|chords?|pads?|harmony|melody|lead|hook|riff|tune)';
+const PC_NEW=/\b(add|another|second|layer|extra|new|different|fresh|change|replace|swap|switch|redo|rework|rewrite|regenerate|progressions?|happ(?:y|ier)|sad(?:der)?|moodier|moody|uplifting|euphoric|minor|major|something|instead|other)\b/;
+const PC_LEVEL=/\b(in the mix|volume|louder|quieter|softer|db|decibels?|fader|level|loud|quiet)\b/;
+const PC_VERB='(?:make|move|put|bring|take|drop|shift|play|have|keep|get)\\b(?: (?:the|my|it|that|this|them|those))?(?: [a-z]+){0,2} (?:a (?:bit|little|touch) |slightly |much |way |an? )?';
+const REG_DOWN=new RegExp('\\btoo (?:high|squeaky)\\b|\\bdeeper\\b|\\blower (?:in pitch|register|notes)\\b|\\b'+PC_VERB+'lower\\b|\\b'+PC_PART+'s? (?:a (?:bit|little|touch) |slightly )?lower\\b|\\blower '+PC_PART+'\\b|\\bpitch (?:it |them |the \\w+ )?down\\b');
+const REG_UP=new RegExp('\\btoo low (?:in pitch|in register|pitched)\\b|\\b(?:pitched|sits?|sitting) (?:way |a bit |a little )?too low\\b|\\btoo deep\\b|\\bhigher (?:in pitch|register|notes)\\b|\\b'+PC_VERB+'higher\\b|\\b'+PC_PART+'s? (?:a (?:bit|little|touch) |slightly )?higher\\b|\\bhigher '+PC_PART+'\\b|\\bpitch (?:it |them |the \\w+ )?up\\b');
+const TONE_DARK=/\b(darker|duller|mellower|(?:sound|sounds|make (?:it|them|the \w+)|bit|little|more) (?:dark|dull|mellow)|less (?:bright|brightness|harsh|highs?|top(?: end)?|treble|sparkle|air|fizz)|(?:take|cut|roll) (?:off |out |down )?(?:some (?:of )?)?(?:the )?(?:highs|top(?: end)?|treble))\b/;
+const TONE_BRIGHT=/\b(brighter|crisper|brighten(?: (?:it|them|that))?(?: up)?|more (?:air|sparkle|shine|highs|top(?: end)?|treble|presence|crisp(?:ness)?)|needs? (?:more |some )?(?:air|sparkle|shine|highs|top end|presence)|(?:too|so) (?:dark|dull|muffled))\b/;
+const LEN_SHORT=/\btoo (?:long|legato|sustained|held|smeared)\b|\bshorter\b|\bstaccato\b|\bchoppier\b|\bless sustain\b/;
+const LEN_LONG=/\btoo (?:short|staccato|choppy|clipped|plucky)\b|\blonger\b|\blegato\b|\bmore sustain\b|\bhold (?:them|it|the notes) (?:longer|out)\b/;
+const PC_SAY={bass:'bassline',chords:'chords',melody:'melody'};
+function openHatFix(t){ if(!/\bopen hats\b/.test(t)) return null;
+  const op=/\b(no|remove|kill|lose|delete|get rid of|take (?:out|away|off)|without|mute)\b(?: [a-z]+){0,3} open hats\b|\bopen hats (?:out|off|gone)\b/.test(t)?false
+    :/\b(louder|turn(?: [a-z]+){0,3} up|bring(?: [a-z]+){0,3} up|too (?:quiet|soft)|can'?t hear|boost|more volume|up a bit)\b/.test(t)?'louder'
+    :/\b(too loud|quieter|softer|less loud|turn(?: [a-z]+){0,3} down|bring(?: [a-z]+){0,3} down|tone down|too (?:much|harsh|bright|strong|hot)|lower|down a bit)\b/.test(t)?'quieter'
+    :/\b(less|fewer|too many|not so many|thin(?: out)?|reduce|cut down|sparser|half)\b/.test(t)?'fewer':null;
+  if(op===null) return null; /* "add open hats", "more open hats": the groove path adds them */
+  if(/\b(mute)\b/.test(t)&&op===false&&typeof muteSoloFix==='function'){ const m=muteSoloFix(t); if(m) return m; }
+  const D=PROJ.tracks.find(x=>x.role==='drums'&&x.kind==='notes');
+  if(!D) return {actions:[],reply:'There’s no beat yet, so there are no open hats. Say “make a house beat” first.',role:'drums',open:true};
+  return {actions:[{type:'groove',track:'drums',open:op}],role:'drums',open:true,reply:done=>done.length?done.join('. ').replace(/^./,c=>c.toUpperCase())+'.':''}; }
+function partComment(t){
+  { const oh=openHatFix(t); if(oh) return oh; }
+  if(/\boctaves?\b|\bsemitones?\b|\b(intro|outro|drop|break|build|section|verse|chorus|bridge|loop|song|track|bars?)\b/.test(t)) return null; /* "an octave lower": partEditFix; a section or the song: their own paths */
+  const RS=ROLE_WORDS.filter(([k,re])=>re.test(t)&&k!=='voice').map(x=>x[0]); if(RS.length!==1) return null; const role=RS[0]; if(role==='drums') return null;
+  const fresh=PC_NEW.test(t), reg=PC_LEVEL.test(t)||fresh?0:REG_DOWN.test(t)&&!REG_UP.test(t)?-1:REG_UP.test(t)&&!REG_DOWN.test(t)?1:0;
+  const tone=!fresh&&!reg?(TONE_DARK.test(t)&&!TONE_BRIGHT.test(t)?-1:TONE_BRIGHT.test(t)&&!TONE_DARK.test(t)?1:0):0;
+  const len=!fresh&&!reg&&!tone&&!/\b(reverb|delay|echo|tail|release|decay)\b/.test(t)?(LEN_SHORT.test(t)&&!LEN_LONG.test(t)?'shorter':LEN_LONG.test(t)&&!LEN_SHORT.test(t)?'longer':null):null;
+  /* "the melody is too low": most people mean its level; it stays a fader move, and the reply offers the octave */
+  const lowLvl=!reg&&!tone&&!len&&/\btoo low\b/.test(t)&&!fresh;
+  if(!reg&&!tone&&!len&&!lowLvl) return null;
+  const T=partTrack(role), nm=PC_SAY[role], pl=role==='chords', The='The '+nm;
+  if(!T) return {actions:[],reply:`There’s no ${nm} in the song yet, so there’s nothing to change. Want me to add ${pl?'some':'one'}?`,role};
+  if(lowLvl){ const lv=levelFix(t); if(!lv) return null; const r0=typeof lv.reply==='string'?lv.reply:''; return Object.assign({},lv,{role,reply:r0?r0+' If you meant the pitch, say “up an octave”.':lv.reply}); }
+  if(len) return {actions:[{type:'reshape',track:T.id,do:len}],role,reply:done=>done.length?`${len==='shorter'?'Shorter':'Longer'} ${pl?'chord':nm} notes: ${len==='shorter'?'tighter':'held'}, same ${pl?'chords':'notes'} and rhythm.`:''};
+  const ns=(T.events||[]).map(e=>+e.n).filter(isFinite), lo=ns.length?Math.min(...ns):null, hi=ns.length?Math.max(...ns):null;
+  const nn=n=>{ const s=PC_NAMES[mod(n,12)].replace('♯',' sharp').replace('♭',' flat'); return s+(Math.floor(n/12)-1); };
+  const EQ=(T,d,lowD)=>{ const h0=Math.round(+T.hi||0), h1=clamp(h0+d,-EQ_DB,EQ_DB), l0=Math.round(+T.lo||0), l1=lowD?clamp(l0+lowD,-EQ_DB,EQ_DB):l0; return {h:h1-h0,l:l1-l0,act:{type:'mix',track:T.id,eq:Object.assign({},h1!==h0?{high:h1-h0}:{},l1!==l0?{low:l1-l0}:{})}}; };
+  if(reg){ if(!ns.length) return {actions:[],reply:`${The} has no notes yet.`,role};
+    const floor={bass:28,chords:40,melody:45}[role], ceil={bass:64,chords:96,melody:100}[role];
+    if(reg<0&&lo-12>=floor) return {actions:[{type:'transpose',track:T.id,semitones:-12}],role,reply:`Moved the ${nm} down an octave, same notes and rhythm.`};
+    if(reg>0&&hi+12<=ceil) return {actions:[{type:'transpose',track:T.id,semitones:12}],role,reply:`Moved the ${nm} up an octave, same notes and rhythm.`};
+    if(reg<0&&role==='bass'){ const e=EQ(T,-3,2); if(!e.h&&!e.l) return {actions:[],reply:`The bass is already as low and as dark as I’d take it (lowest note ${nn(lo)}). Try a deeper sound, like “put the bass on a sub bass”.`,role};
+      return {actions:[e.act],role,reply:`The bass already goes down to ${nn(lo)}, so an octave lower would go under E1. I made it deeper by tone instead: ${e.h?`${-e.h} dB less highs`:''}${e.h&&e.l?' and ':''}${e.l?`${e.l} dB more low end`:''}, same notes.`}; }
+    return {actions:[],role,reply:reg<0?`${The} already sits low (lowest note ${nn(lo)}), so an octave down would get muddy. Say “darker ${nm}” for a softer top instead.`:`${The} already sits high (top note ${nn(hi)}), so an octave up would get shrill. Say “brighter ${nm}” for more top instead.`}; }
+  /* tone: the part's highs, same notes ("brighter" also opens a closed high cut, as on main) */
+  const e=EQ(T,tone*3,0), A=e.h?[e.act]:[]; let open='';
+  if(tone>0){ const lp=T.fx&&T.fx.lp; if(lp&&lp<16000){ const v=Math.min(20000,Math.round(lp*1.5)); A.push({type:'track_fx',track:T.id,effect:'high cut',amount:v}); open=` and the high cut opened to ${v>=1000?(v/1000).toFixed(1)+' kHz':v+' Hz'}`; } }
+  if(typeof ASSIST!=='undefined') ASSIST.lastTone={role,kind:tone<0?'harsh':'dull'};
+  if(!A.length) return {actions:[],role,reply:`${The} ${pl?'are':'is'} already as ${tone<0?'dark':'bright'} as the EQ goes (${tone<0?'-':'+'}${EQ_DB} dB of highs). Try a ${tone<0?'softer':'brighter'} sound instead.`};
+  return {actions:A,role,reply:`${tone<0?'Darker':'Brighter'} ${nm}: ${e.h?`${Math.abs(e.h)} dB ${tone<0?'less':'more'} highs`:''}${e.h&&open?open:open.replace(/^ and /,'')}, same notes. Say “${tone<0?'darker':'brighter'}” again to go further.`}; }
 /* a short follow-up that only gives a side ("a bit more to the left", "to the right", "back to the middle"). A lone "right" is
    a musician agreeing ("right", "ok right"), so it pans only right after a pan; "left" is never a yes, so it still pans (QA, 22 Nov AI-14 fix 3); "hard right", "right side",
    "all the way left" are never a yes either (QA, 22 Nov AI-14 re-check 2) */
@@ -6061,6 +6118,11 @@ function onePart(list,depth){
     const L=SL?SL:!wide?null:PAN_SAID.test(tt)&&!list.some(a=>a.type==='track_fx'&&/pan/i.test(String(a.effect||'')))?panFix(tt):songArranged()&&secSaid()&&/\b(bring|start|let|add|put|take|drop|remove|kill|cut|pull)\b/.test(tt)&&!/\b(a|an|some|new|another|second)\s+(bass ?line|bass|chords?|melody|beat|drums)\b/.test(tt)?localBrain(said):null;
     if(L&&(L.reply||(L.actions||[]).length)&&(!(L.actions||[]).length||L.actions.every(a=>/^(track_fx|parts|mix)$/.test(a.type)))){ BATCH.local=L; return (L.actions||[]).map(normAction).filter(a=>a&&ACT[a.type]); } }catch(e){ console.warn('words first',e); } }
   if(!depth) list=feelFix(list,said);
+  /* AI-16: a register, tone, length or open-hat comment ("the melody is too high", "brighter chords", "the chords are too long", "the open hats
+     are too loud") sent as a new, remade or second part: the offline brain's in-place edit of that part runs instead, with its own reply */
+  if(!depth&&typeof partComment==='function'){ try{ const pcm=partComment(askText(said)); if(pcm&&pcm.role&&!kept.has(pcm.role)){
+      const mine=new Set((pcm.actions||[]).map(a=>a.type)), bad=list.filter(a=>actRole(a)===pcm.role&&!mine.has(a.type)&&(/^(vary|notes|add_\w+|hats|groove|reshape|instrument|revert|convert|transpose|drum_pattern)$/.test(a.type)||pcm.open&&/^(mix|track_fx)$/.test(a.type)));
+      if(bad.length){ list=list.filter(a=>!bad.includes(a)).concat((pcm.actions||[]).map(normAction).filter(a=>a&&ACT[a.type])); BATCH.local=pcm; BATCH.guardActs=(BATCH.guardActs||[]).concat(bad); } } }catch(e){ console.warn('part comment',e); } }
   for(let a of list){
     /* the drum change the words themselves ask for ("half time", "faster hats") is never dropped as "a part not named" */
     if(a.words){ out.push(a); continue; }
@@ -6242,12 +6304,16 @@ const ACT={
     /* faster / slower: one step from the hats that play now, and the reply names the real result (QA, 28 Nov AI-15) */
     if(kind==='faster'||kind==='slower'){ const st=hatStepOf(t.recipe,kind==='faster'?1:-1);
       if(!st){ songNote(kind==='faster'?`The hats are already ${was}, as busy as they go. Want a shaker or more percussion?`:`The hats are already ${was}, as sparse as they go. Say “no hats” to take them out.`); BATCH.declined=true; return; }
-      regenTrack(t,{seed:t.seed,recipe:st}); return `${kind==='faster'?'Faster':'Slower'} hats: ${hatWord(t.recipe)} (were ${was})`; }
+      regenHats(t,st); return `${kind==='faster'?'Faster':'Slower'} hats: ${hatWord(t.recipe)} (were ${was})`; }
     if(kind==='rolls'){ if(t.recipe.rolls||/^(trap|drill)$/.test(t.recipe.hats)){ songNote(`The hats already have rolls (${was}).`); BATCH.declined=true; return; }
-      regenTrack(t,{seed:t.seed,recipe:t.recipe.hats==='none'?{hats:'8th',rolls:true}:{rolls:true}}); return `Hat rolls: ${hatWord(t.recipe)}`; }
+      regenHats(t,t.recipe.hats==='none'?{hats:'8th',rolls:true}:{rolls:true}); return `Hat rolls: ${hatWord(t.recipe)}`; }
     const over=kind==='open'?{open:true}:kind==='shaker'?{shaker:true}:{hats:kind,rolls:false};
-    regenTrack(t,{seed:t.seed,recipe:over}); return kind==='none'?'Hi-hats removed':`Hi-hats: ${t.desc}`; },
+    regenHats(t,over); return kind==='none'?'Hi-hats removed':`Hi-hats: ${t.desc}`; },
   groove(a){ const t=findTrack(a.track||'drums'); if(!t||t.role!=='drums') return;
+    /* "the open hats are too loud", "less open hats", "no open hats": only the open-hat hits change, on any drums (AI-16) */
+    if(a.open===false||/^(quieter|softer|louder|fewer|less|none|remove)$/i.test(String(a.open||''))){ const op=a.open===false||/^(none|remove)$/i.test(a.open)?false:/^(quieter|softer)$/i.test(a.open)?'quieter':/^louder$/i.test(a.open)?'louder':'fewer';
+      const r1=openHatsEdit(t,op), rest=Object.assign({},a); delete rest.open; const more=Object.keys(rest).some(k=>!/^(type|track|seg|words)$/.test(k)&&rest[k]!=null);
+      if(!more) return r1; const r2=ACT.groove(rest); return r1&&r2?`${r1}; ${r2}`:r1||r2; }
     if(!t.recipe) return ACT.add_drums(a);
     /* half time is a feel on these drums (snare on 3, sparser kick): same style, tempo and kit; double time undoes it (QA, 28 Nov AI-15) */
     if(a.feel!=null&&a.feel!==''){ const f=/half/i.test(String(a.feel))?'half':'normal', R=t.recipe, native=/^(halftime|trap|drill)$/.test(R.kick), on=R.feel==='half';
@@ -6265,7 +6331,7 @@ const ACT={
     /* "busier drums" at full energy (or "calmer" at the sparsest): nothing changes, so say so instead of "Done" (QA, 21 Nov) */
     const e0=clamp(Math.round(+t.recipe.energy||3),1,5);
     if(Object.keys(over).join()==='energy'&&clamp(Math.round(over.energy),1,5)===e0){ songNote(e0>=5?'The drums are already at full energy (5 of 5), so I left them. Want more percussion, 16th hats or a shaker?':'The drums are already as sparse as they go (1 of 5). Want the hats off, or a simpler kick?'); BATCH.declined=true; return; }
-    regenTrack(t,{seed:a.fresh?undefined:t.seed,recipe:over}); BATCH.swingShown=over.swing!==undefined||BATCH.swingShown;
+    if(a.fresh) regenTrack(t,{recipe:over}); else regenHats(t,over); BATCH.swingShown=over.swing!==undefined||BATCH.swingShown;
     if(over.swing===undefined) return over.energy!==undefined&&Object.keys(over).length===1?`Drums ${over.energy>e0?'busier':'simpler'} (energy ${clamp(Math.round(over.energy),1,5)} of 5): ${t.desc}`:`Groove: ${t.desc}`;
     const sw=swingWords(+t.recipe.swing||0,prev); return Object.keys(over).length>1?`${sw}; ${t.desc}`:sw; },
   vary(a){ const t=findTrack(a.track||'drums'); if(!t) return;
@@ -6485,6 +6551,24 @@ function partSet(s,t,on,piece){ const p=Object.assign({on:false,variant:'A'},s.p
   else { p.on=!!on; if(on) wo=new Set(); }
   songSetPart(s.id,t.id,{on:p.on,without:p.on&&wo.size?[...wo]:null}); }
 /* a fresh generated version of a part, without touching the track's main pattern */
+/* a hats change keeps every other drum hit exactly as it is (AI-16: "less busy hats" moved all 16 kicks' micro-timing): the beat is made
+   again with the new hats, and only the hat notes of that new take replace the old hat notes. Kick, clap, snare and percussion stay. */
+const HAT_KEYS={hats:[42,46],rolls:[42,46],open:[46],shaker:[44],ride:[51]};
+function regenHats(t,over){ const keys=Object.keys(over||{}).filter(k=>over[k]!==undefined);
+  if(!t||t.role!=='drums'||!keys.length||keys.some(k=>!HAT_KEYS[k])) return regenTrack(t,{seed:t&&t.seed,recipe:over});
+  const set=new Set(); keys.forEach(k=>HAT_KEYS[k].forEach(n=>set.add(n))); const old=t.events.slice(), d=regenTrack(t,{seed:t.seed,recipe:over}); if(d==null) return d;
+  t.events=old.filter(e=>!set.has(e.n)).concat(t.events.filter(e=>set.has(e.n))).sort((a,b)=>a.b-b.b); return d; }
+/* the open hats inside the drums, edited in place (AI-16): "quieter" / "louder" about 4 dB (velocity x0.63 / x1.58), "fewer" keeps every
+   other hit, false removes them. Every other drum note stays identical (positions, velocities, micro-timing). */
+function openHatsEdit(t,op){ const isO=e=>drumPiece(e.n)==='hatO', O=t.events.filter(isO), n=O.length, pl=k=>k===1?'1 hit':k+' hits';
+  if(!n){ songNote(op==='louder'?'There are no open hats in the drums to turn up. Say “add open hats” for some.':'There are no open hats in the drums, so nothing changed.'); BATCH.declined=true; return; }
+  if(op===false){ t.events=t.events.filter(e=>!isO(e)); if(t.recipe) t.recipe.open=false; if(t.desc) t.desc=t.desc.replace(/,? open hats/,''); return `Took out the open hats (${pl(n)}); the rest of the drums plays exactly as before`; }
+  if(op==='fewer'){ if(n<2){ songNote('There’s only one open hat left. Say “no open hats” to take it out.'); BATCH.declined=true; return; }
+    let i=0; const drop=new Set(O.filter(()=>(i++)%2===1)); t.events=t.events.filter(e=>!drop.has(e)); return `Fewer open hats: ${n-drop.size} of ${n} kept, every other drum hit as it was`; }
+  const up=op==='louder', k=up?1.585:0.631, vmax=Math.max(...O.map(e=>e.v||0)), vmin=Math.min(...O.map(e=>e.v||0));
+  if(up&&vmin>=0.99||!up&&vmax<=0.1){ songNote(up?'The open hats are already at full level. Want the closed hats quieter so they stand out?':'The open hats are already almost silent. Say “no open hats” to take them out.'); BATCH.declined=true; return; }
+  let got=0; O.forEach(e=>{ const v0=e.v||0, v1=clamp(v0*k,0.05,1); e.v=Math.round(v1*1000)/1000; got=Math.max(got,Math.abs(20*Math.log10(v1/Math.max(v0,1e-3)))); });
+  return `Open hats ${Math.round(got)} dB ${up?'louder':'quieter'} (${pl(n)}), every other drum hit as it was`; }
 function freshEvents(t){ if(!t||!t.gen) return null; const keep={events:t.events,seed:t.seed,desc:t.desc,recipe:t.recipe}; let ev=null; try{ if(regenTrack(t)) ev=t.events; } finally{ Object.assign(t,keep); } return ev; }
 /* transitions: the end of a section into the next one */
 function endFor(to,bars,o={}){ to=String(to||'').toLowerCase().replace(/[\s_-]+/g,'');

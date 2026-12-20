@@ -442,6 +442,11 @@ function onePart(list,depth){
     const L=SL?SL:!wide?null:PAN_SAID.test(tt)&&!list.some(a=>a.type==='track_fx'&&/pan/i.test(String(a.effect||'')))?panFix(tt):songArranged()&&secSaid()&&/\b(bring|start|let|add|put|take|drop|remove|kill|cut|pull)\b/.test(tt)&&!/\b(a|an|some|new|another|second)\s+(bass ?line|bass|chords?|melody|beat|drums)\b/.test(tt)?localBrain(said):null;
     if(L&&(L.reply||(L.actions||[]).length)&&(!(L.actions||[]).length||L.actions.every(a=>/^(track_fx|parts|mix)$/.test(a.type)))){ BATCH.local=L; return (L.actions||[]).map(normAction).filter(a=>a&&ACT[a.type]); } }catch(e){ console.warn('words first',e); } }
   if(!depth) list=feelFix(list,said);
+  /* AI-16: a register, tone, length or open-hat comment ("the melody is too high", "brighter chords", "the chords are too long", "the open hats
+     are too loud") sent as a new, remade or second part: the offline brain's in-place edit of that part runs instead, with its own reply */
+  if(!depth&&typeof partComment==='function'){ try{ const pcm=partComment(askText(said)); if(pcm&&pcm.role&&!kept.has(pcm.role)){
+      const mine=new Set((pcm.actions||[]).map(a=>a.type)), bad=list.filter(a=>actRole(a)===pcm.role&&!mine.has(a.type)&&(/^(vary|notes|add_\w+|hats|groove|reshape|instrument|revert|convert|transpose|drum_pattern)$/.test(a.type)||pcm.open&&/^(mix|track_fx)$/.test(a.type)));
+      if(bad.length){ list=list.filter(a=>!bad.includes(a)).concat((pcm.actions||[]).map(normAction).filter(a=>a&&ACT[a.type])); BATCH.local=pcm; BATCH.guardActs=(BATCH.guardActs||[]).concat(bad); } } }catch(e){ console.warn('part comment',e); } }
   for(let a of list){
     /* the drum change the words themselves ask for ("half time", "faster hats") is never dropped as "a part not named" */
     if(a.words){ out.push(a); continue; }
@@ -623,12 +628,16 @@ const ACT={
     /* faster / slower: one step from the hats that play now, and the reply names the real result (QA, 28 Nov AI-15) */
     if(kind==='faster'||kind==='slower'){ const st=hatStepOf(t.recipe,kind==='faster'?1:-1);
       if(!st){ songNote(kind==='faster'?`The hats are already ${was}, as busy as they go. Want a shaker or more percussion?`:`The hats are already ${was}, as sparse as they go. Say “no hats” to take them out.`); BATCH.declined=true; return; }
-      regenTrack(t,{seed:t.seed,recipe:st}); return `${kind==='faster'?'Faster':'Slower'} hats: ${hatWord(t.recipe)} (were ${was})`; }
+      regenHats(t,st); return `${kind==='faster'?'Faster':'Slower'} hats: ${hatWord(t.recipe)} (were ${was})`; }
     if(kind==='rolls'){ if(t.recipe.rolls||/^(trap|drill)$/.test(t.recipe.hats)){ songNote(`The hats already have rolls (${was}).`); BATCH.declined=true; return; }
-      regenTrack(t,{seed:t.seed,recipe:t.recipe.hats==='none'?{hats:'8th',rolls:true}:{rolls:true}}); return `Hat rolls: ${hatWord(t.recipe)}`; }
+      regenHats(t,t.recipe.hats==='none'?{hats:'8th',rolls:true}:{rolls:true}); return `Hat rolls: ${hatWord(t.recipe)}`; }
     const over=kind==='open'?{open:true}:kind==='shaker'?{shaker:true}:{hats:kind,rolls:false};
-    regenTrack(t,{seed:t.seed,recipe:over}); return kind==='none'?'Hi-hats removed':`Hi-hats: ${t.desc}`; },
+    regenHats(t,over); return kind==='none'?'Hi-hats removed':`Hi-hats: ${t.desc}`; },
   groove(a){ const t=findTrack(a.track||'drums'); if(!t||t.role!=='drums') return;
+    /* "the open hats are too loud", "less open hats", "no open hats": only the open-hat hits change, on any drums (AI-16) */
+    if(a.open===false||/^(quieter|softer|louder|fewer|less|none|remove)$/i.test(String(a.open||''))){ const op=a.open===false||/^(none|remove)$/i.test(a.open)?false:/^(quieter|softer)$/i.test(a.open)?'quieter':/^louder$/i.test(a.open)?'louder':'fewer';
+      const r1=openHatsEdit(t,op), rest=Object.assign({},a); delete rest.open; const more=Object.keys(rest).some(k=>!/^(type|track|seg|words)$/.test(k)&&rest[k]!=null);
+      if(!more) return r1; const r2=ACT.groove(rest); return r1&&r2?`${r1}; ${r2}`:r1||r2; }
     if(!t.recipe) return ACT.add_drums(a);
     /* half time is a feel on these drums (snare on 3, sparser kick): same style, tempo and kit; double time undoes it (QA, 28 Nov AI-15) */
     if(a.feel!=null&&a.feel!==''){ const f=/half/i.test(String(a.feel))?'half':'normal', R=t.recipe, native=/^(halftime|trap|drill)$/.test(R.kick), on=R.feel==='half';
@@ -646,7 +655,7 @@ const ACT={
     /* "busier drums" at full energy (or "calmer" at the sparsest): nothing changes, so say so instead of "Done" (QA, 21 Nov) */
     const e0=clamp(Math.round(+t.recipe.energy||3),1,5);
     if(Object.keys(over).join()==='energy'&&clamp(Math.round(over.energy),1,5)===e0){ songNote(e0>=5?'The drums are already at full energy (5 of 5), so I left them. Want more percussion, 16th hats or a shaker?':'The drums are already as sparse as they go (1 of 5). Want the hats off, or a simpler kick?'); BATCH.declined=true; return; }
-    regenTrack(t,{seed:a.fresh?undefined:t.seed,recipe:over}); BATCH.swingShown=over.swing!==undefined||BATCH.swingShown;
+    if(a.fresh) regenTrack(t,{recipe:over}); else regenHats(t,over); BATCH.swingShown=over.swing!==undefined||BATCH.swingShown;
     if(over.swing===undefined) return over.energy!==undefined&&Object.keys(over).length===1?`Drums ${over.energy>e0?'busier':'simpler'} (energy ${clamp(Math.round(over.energy),1,5)} of 5): ${t.desc}`:`Groove: ${t.desc}`;
     const sw=swingWords(+t.recipe.swing||0,prev); return Object.keys(over).length>1?`${sw}; ${t.desc}`:sw; },
   vary(a){ const t=findTrack(a.track||'drums'); if(!t) return;
@@ -866,6 +875,24 @@ function partSet(s,t,on,piece){ const p=Object.assign({on:false,variant:'A'},s.p
   else { p.on=!!on; if(on) wo=new Set(); }
   songSetPart(s.id,t.id,{on:p.on,without:p.on&&wo.size?[...wo]:null}); }
 /* a fresh generated version of a part, without touching the track's main pattern */
+/* a hats change keeps every other drum hit exactly as it is (AI-16: "less busy hats" moved all 16 kicks' micro-timing): the beat is made
+   again with the new hats, and only the hat notes of that new take replace the old hat notes. Kick, clap, snare and percussion stay. */
+const HAT_KEYS={hats:[42,46],rolls:[42,46],open:[46],shaker:[44],ride:[51]};
+function regenHats(t,over){ const keys=Object.keys(over||{}).filter(k=>over[k]!==undefined);
+  if(!t||t.role!=='drums'||!keys.length||keys.some(k=>!HAT_KEYS[k])) return regenTrack(t,{seed:t&&t.seed,recipe:over});
+  const set=new Set(); keys.forEach(k=>HAT_KEYS[k].forEach(n=>set.add(n))); const old=t.events.slice(), d=regenTrack(t,{seed:t.seed,recipe:over}); if(d==null) return d;
+  t.events=old.filter(e=>!set.has(e.n)).concat(t.events.filter(e=>set.has(e.n))).sort((a,b)=>a.b-b.b); return d; }
+/* the open hats inside the drums, edited in place (AI-16): "quieter" / "louder" about 4 dB (velocity x0.63 / x1.58), "fewer" keeps every
+   other hit, false removes them. Every other drum note stays identical (positions, velocities, micro-timing). */
+function openHatsEdit(t,op){ const isO=e=>drumPiece(e.n)==='hatO', O=t.events.filter(isO), n=O.length, pl=k=>k===1?'1 hit':k+' hits';
+  if(!n){ songNote(op==='louder'?'There are no open hats in the drums to turn up. Say “add open hats” for some.':'There are no open hats in the drums, so nothing changed.'); BATCH.declined=true; return; }
+  if(op===false){ t.events=t.events.filter(e=>!isO(e)); if(t.recipe) t.recipe.open=false; if(t.desc) t.desc=t.desc.replace(/,? open hats/,''); return `Took out the open hats (${pl(n)}); the rest of the drums plays exactly as before`; }
+  if(op==='fewer'){ if(n<2){ songNote('There’s only one open hat left. Say “no open hats” to take it out.'); BATCH.declined=true; return; }
+    let i=0; const drop=new Set(O.filter(()=>(i++)%2===1)); t.events=t.events.filter(e=>!drop.has(e)); return `Fewer open hats: ${n-drop.size} of ${n} kept, every other drum hit as it was`; }
+  const up=op==='louder', k=up?1.585:0.631, vmax=Math.max(...O.map(e=>e.v||0)), vmin=Math.min(...O.map(e=>e.v||0));
+  if(up&&vmin>=0.99||!up&&vmax<=0.1){ songNote(up?'The open hats are already at full level. Want the closed hats quieter so they stand out?':'The open hats are already almost silent. Say “no open hats” to take them out.'); BATCH.declined=true; return; }
+  let got=0; O.forEach(e=>{ const v0=e.v||0, v1=clamp(v0*k,0.05,1); e.v=Math.round(v1*1000)/1000; got=Math.max(got,Math.abs(20*Math.log10(v1/Math.max(v0,1e-3)))); });
+  return `Open hats ${Math.round(got)} dB ${up?'louder':'quieter'} (${pl(n)}), every other drum hit as it was`; }
 function freshEvents(t){ if(!t||!t.gen) return null; const keep={events:t.events,seed:t.seed,desc:t.desc,recipe:t.recipe}; let ev=null; try{ if(regenTrack(t)) ev=t.events; } finally{ Object.assign(t,keep); } return ev; }
 /* transitions: the end of a section into the next one */
 function endFor(to,bars,o={}){ to=String(to||'').toLowerCase().replace(/[\s_-]+/g,'');
