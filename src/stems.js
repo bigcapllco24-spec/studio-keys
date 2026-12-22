@@ -155,28 +155,35 @@ function stemPeaks(){
   if(STEM.stems) STEM_KEYS.forEach(k=>{ STEM.peaks[k]=one(STEM.stems[k]); }); else if(STEM.buf) STEM.peaks.song=one(STEM.buf);
 }
 
-async function stemSplit(){
-  if(STEM.busy||!STEM.buf) return; const job=++STEM.job, live=()=>STEM.job===job; stemStop(); STEM.busy={p:0}; stemUI();
-  STEM.abort=new AbortController(); const prog=(t,p)=>{ if(!live()) return; stemSay(t); STEM.busy={p}; $('#stBar').style.width=(p*100).toFixed(1)+'%'; };
+/* one split at a time, whoever asks (the Stems section or a DJ deck). prog(text,0-1) */
+let stemJob=null;
+async function stemRun(L,R,prog,signal){
+  while(stemJob){ prog('Waiting for the other split to finish…',0); await stemJob.catch(()=>{}); if(signal.aborted) throw new DOMException('','AbortError'); }
+  let done; stemJob=new Promise(r=>{ done=r; }); let w=null;
   try{
     const ks=Object.keys(STEM_NET), all=ks.reduce((a,k)=>a+STEM_NET[k].size,0), got={}, files={}, had=await stemHave();
-    for(const k of ks) files[k]=await stemFile(k,n=>{ got[k]=n; const s=Object.values(got).reduce((a,b)=>a+b,0); if(!had) prog(`Downloading the splitter, first time only: ${Math.round(s/1e6)} of ${Math.round(all/1e6)} MB`,s/all*0.3); },STEM.abort.signal);
-    if(!live()) return; const p0=had?0:0.3; prog('Starting the splitter…',p0);
-    const L=STEM.buf.getChannelData(0).slice(), R=STEM.buf.getChannelData(1).slice();
-    const w=STEM.worker=new Worker(URL.createObjectURL(new Blob(['('+stemWorkerMain.toString()+')()'],{type:'text/javascript'})));
-    let t1=0;
-    const r=await new Promise((res,rej)=>{ STEM.abort.signal.addEventListener('abort',()=>rej(new DOMException('','AbortError')));
+    for(const k of ks) files[k]=await stemFile(k,n=>{ got[k]=n; const s=Object.values(got).reduce((a,b)=>a+b,0); if(!had) prog(`Downloading the splitter, first time only: ${Math.round(s/1e6)} of ${Math.round(all/1e6)} MB`,s/all*0.3); },signal);
+    if(signal.aborted) throw new DOMException('','AbortError'); const p0=had?0:0.3; prog('Starting the splitter…',p0);
+    w=STEM.worker=new Worker(URL.createObjectURL(new Blob(['('+stemWorkerMain.toString()+')()'],{type:'text/javascript'}))); let t1=0;
+    return await new Promise((res,rej)=>{ signal.addEventListener('abort',()=>rej(new DOMException('','AbortError')));
       w.onerror=e=>{ e.preventDefault(); rej(new Error(e.message||'the splitter stopped. This device may be out of memory; close other tabs or try a shorter file')); };
       w.onmessage=e=>{ const d=e.data;
         if(d.type==='done') res(d); else if(d.type==='error') rej(new Error(d.err));
         else if(d.type==='device'){ t1=performance.now(); prog(d.dev==='gpu'?'Splitting on your graphics chip…':'Splitting on your processor. This takes a few minutes; you can keep working.',p0); }
         else if(d.type==='step'){ const s=(performance.now()-t1)/1000/d.done*(d.total-d.done), left=s>=90?`about ${Math.round(s/60)} min left`:s>=1?`about ${Math.ceil(s)} s left`:'almost done'; prog(`Splitting: ${Math.round(d.done/d.total*100)}% · ${left}`,p0+(1-p0)*d.done/d.total); } };
       w.postMessage({files,L,R},[files.ort,files.mjs,files.wasm,files.model,L.buffer,R.buffer]); });
+  } finally{ if(w){ w.terminate(); if(STEM.worker===w) STEM.worker=null; } stemJob=null; done(); }
+}
+async function stemSplit(){
+  if(STEM.busy||!STEM.buf) return; const job=++STEM.job, live=()=>STEM.job===job; stemStop(); STEM.busy={p:0}; stemUI();
+  STEM.abort=new AbortController(); const prog=(t,p)=>{ if(!live()) return; stemSay(t); STEM.busy={p}; $('#stBar').style.width=(p*100).toFixed(1)+'%'; };
+  try{
+    const r=await stemRun(STEM.buf.getChannelData(0).slice(),STEM.buf.getChannelData(1).slice(),prog,STEM.abort.signal);
     if(!live()) return; STEM.stems={}; STEM_KEYS.forEach(k=>{ STEM.stems[k]=stemBuf2(r.stems[k][0],r.stems[k][1]); });
     stemBeat([STEM.stems.drums.getChannelData(0),STEM.stems.drums.getChannelData(1)]); STEM.peakV=0; stemPeaks();
     stemSay(`Split in ${Math.round(r.ms/1000)} s. Press Play, then turn parts off with M.`); stemKeep();
   }catch(e){ if(live()){ if(e.name==='AbortError') stemSay('Cancelled.'); else { console.error(e); stemSay('Splitting didn’t work: '+e.message+'.'); } } }
-  finally{ if(STEM.worker){ STEM.worker.terminate(); STEM.worker=null; } if(live()){ STEM.busy=null; stemUI(); } }
+  finally{ if(live()){ STEM.busy=null; stemUI(); } }
 }
 /* the last split is kept (16-bit), so a reload doesn't cost another split */
 const stemTo16=f=>{ const o=new Int16Array(f.length); for(let i=0;i<f.length;i++) o[i]=clamp(Math.round(f[i]*16384),-32768,32767); return o; }, stemFrom16=a=>{ const o=new Float32Array(a.length); for(let i=0;i<a.length;i++) o[i]=a[i]/16384; return o; };
