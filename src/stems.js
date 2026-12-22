@@ -92,23 +92,28 @@ async function stemFile(k,onBytes,signal){
 }
 async function stemHave(){ try{ const ks=await IDB.tx('audio','readonly',s=>s.getAllKeys()); return Object.values(STEM_NET).every(f=>ks.includes('stemnet:'+f.sha)); }catch(e){ return false; } }
 
-/* ----- tempo and beat, from the drums ----- */
+/* ----- tempo and beat 1, from a song or its drums. Three bands (kick, body, hats) each count the same whatever their loudness ----- */
 function stemTempo(chs,sr){
-  const hop=Math.round(sr/100), n=Math.floor(chs[0].length/hop), env=new Float32Array(n), low=new Float32Array(n), a=1-Math.exp(-2*Math.PI*140/sr); if(n<300) return null;
-  let lp=0, pl=0, ph=0;
-  for(let i=0;i<n;i++){ let el=0, eh=0; for(let j=i*hop,e=j+hop;j<e;j++){ const x=chs.length>1?(chs[0][j]+chs[1][j])/2:chs[0][j]; lp+=a*(x-lp); el+=lp*lp; const h=x-lp; eh+=h*h; }
-    const l=Math.log(1+300*el/hop), h=Math.log(1+300*eh/hop); low[i]=Math.max(0,l-pl); env[i]=low[i]+Math.max(0,h-ph); pl=l; ph=h; }
-  let m=0; for(const v of env) m+=v; m/=n; if(m<1e-4) return null; const d=env.map(v=>v-m);
-  const ac=l=>{ const i=Math.floor(l), f=l-i, N=Math.min(n-i-1,12000); if(N<200) return 0; let s=0; for(let k=0;k<N;k++) s+=d[k]*(d[k+i]*(1-f)+d[k+i+1]*f); return s/N; };
+  const hop=Math.round(sr/100), n=Math.floor(chs[0].length/hop), a=1-Math.exp(-2*Math.PI*140/sr), b2=1-Math.exp(-2*Math.PI*2500/sr); if(n<300) return null;
+  const E=[0,1,2].map(()=>new Float32Array(n)); let lp=0, lm=0, tot=0;
+  for(let i=0;i<n;i++){ let x0=0, x1=0, x2=0; for(let j=i*hop,e=j+hop;j<e;j++){ const x=chs.length>1?(chs[0][j]+chs[1][j])/2:chs[0][j]; lp+=a*(x-lp); lm+=b2*(x-lm); const m=lm-lp, h=x-lm; x0+=lp*lp; x1+=m*m; x2+=h*h; } E[0][i]=x0/hop; E[1][i]=x1/hop; E[2][i]=x2/hop; tot+=x0+x1+x2; }
+  if(tot/n/hop<1e-8) return null;
+  /* how much each band rises, frame by frame; the low band is averaged over 30 ms, or a held sub note's own ripple looks like beats */
+  const F=E.map((e,k)=>{ const w=k?1:3, o=new Float32Array(n); let p=0, s=0; for(let i=0;i<n;i++){ let v=0, c=0; for(let q=0;q<w&&i+q<n;q++){ v+=e[i+q]; c++; } v=Math.log(1+300*v/c); o[i]=Math.max(0,v-p); p=v; s+=o[i]; } if(s>0) for(let i=0;i<n;i++) o[i]*=n/s; return o; });
+  const env=new Float32Array(n); for(let i=0;i<n;i++) env[i]=2*F[0][i]+F[1][i]+0.3*F[2][i]; let m=0; for(const v of env) m+=v; m/=n; const d=env.map(v=>v-m);
+  const ds=new Float32Array(n); for(let i=2;i<n-2;i++) ds[i]=(d[i-2]+2*d[i-1]+3*d[i]+2*d[i+1]+d[i+2])/9;
+  const ac=l=>{ const i=Math.floor(l), f=l-i, N=Math.min(n-i-1,12000); if(N<200) return 0; let s=0; for(let k=0;k<N;k++) s+=ds[k]*(ds[k+i]*(1-f)+ds[k+i+1]*f); return s/N; };
   let best=120, bs=-Infinity;
   for(let b=68;b<=180;b+=0.5){ const l=6000/b, pr=Math.exp(-0.5*(Math.log2(b/122)/0.55)**2), s=(ac(l)+0.7*ac(2*l)+0.6*ac(4*l))*pr; if(s>bs){ bs=s; best=b; } }
   const comb=b=>{ let s=0; for(const h of [1,2,4]){ const w=2*Math.PI*b*h/6000, cw=Math.cos(w), sw=Math.sin(w); let c=1, q=0, x=0, y=0; for(let k=0;k<n;k++){ x+=d[k]*c; y+=d[k]*q; const t=c*cw-q*sw; q=c*sw+q*cw; c=t; } s+=Math.hypot(x,y); } return s; };
   let fb=best, fs=0; for(let b=best-1.2;b<=best+1.2;b+=0.05){ const s=comb(b); if(s>fs){ fs=s; fb=b; } } for(let b=fb-0.05,e=fb+0.05;b<=e;b+=0.01){ const s=comb(b); if(s>fs){ fs=s; fb=b; } }
-  if(comb(Math.round(fb))>=fs*0.985) fb=Math.round(fb); fb=Math.round(fb*100)/100;
+  if(comb(Math.round(fb))>=fs*(n<4000?0.94:0.985)) fb=Math.round(fb); fb=Math.round(fb*100)/100;
   const T=6000/fb, at=(v,x)=>{ const i=Math.floor(x); return i<0||i+1>=n?0:v[i]*(1-x+i)+v[i+1]*(x-i); };
-  let p0=0, ps=-1; for(let p=0;p<T;p+=0.25){ let s=0; for(let x=p;x<n;x+=T) s+=3*at(low,x)+at(env,x); if(s>ps+1e-6){ ps=s; p0=p; } } if(T-p0<2) p0=0; /* the kick decides where the beat is, not off-beat hats */
-  let k0=0, ks=0; for(let k=0;k<4;k++){ let s=0; for(let x=p0+k*T;x<n;x+=4*T) s+=at(low,x); if(k===0||s>ks*1.15){ ks=s; k0=k; } }
-  return {bpm:fb,t0:Math.max(0,(p0+k0*T)/100-0.008)}; /* 8 ms early, so a cut never clips the start of a kick */
+  let p0=0, ps=-1; for(let p=0;p<T;p+=0.25){ let s=0; for(let x=p;x<n;x+=T) s+=at(env,x); if(s>ps+1e-6){ ps=s; p0=p; } } if(T-p0<2) p0=0;
+  /* which beat is beat 1: the first strong hit of the track, unless the kick and body clearly say another one */
+  const sum=[0,0,0,0]; let first=-1, pk=0; for(let x=p0;x<n;x+=T) pk=Math.max(pk,at(env,x)); for(let x=p0,k=0;x<n;x+=T,k++){ const v=at(env,x); sum[k%4]+=at(F[0],x)+at(F[1],x); if(first<0&&v>pk*0.3) first=k; }
+  let k0=Math.max(0,first)%4; const top=sum.indexOf(Math.max(...sum)); if(sum[top]>sum[k0]*1.6) k0=top;
+  return {bpm:fb,t0:Math.max(0,(p0+k0*T)/100-0.015)}; /* the rise is seen about 15 ms after a hit starts; being early never clips a kick */
 }
 
 /* ----- change a clip's length without changing its pitch (WSOLA); every channel moves together so the parts stay in phase ----- */

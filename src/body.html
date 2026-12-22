@@ -4,7 +4,7 @@
     <div class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
     <div><h1>Studio Keys</h1><div class="sub" id="greet">Your personal MIDI studio</div></div>
   </div>
-  <nav class="jump" aria-label="Sections"><a href="#studio">Studio</a><a href="#sounds">Sounds</a><a href="#effects">Effects</a><a href="#sing">Sing</a><a href="#stems">Stems</a><a href="#lab">Sound Lab</a></nav>
+  <nav class="jump" aria-label="Sections"><a href="#studio">Studio</a><a href="#sounds">Sounds</a><a href="#effects">Effects</a><a href="#sing">Sing</a><a href="#stems">Stems</a><a href="#lab">Sound Lab</a><a href="#dj" id="djOpen" class="dj-open">DJ</a></nav>
   <div class="pills">
     <span class="themes" role="group" aria-label="Colour theme">
       <button type="button" data-theme="emerald" title="Emerald: bottle green and jade" style="background:#1fbf83;--sw:#14261f"></button>
@@ -333,7 +333,7 @@
       <div id="stUse" class="st-use" hidden>
         <div class="opts"><b id="stSel">Bars 1–4</b><label for="stLen">Length <select class="select inline" id="stLen"><option value="1">1 bar</option><option value="2">2 bars</option><option value="4" selected>4 bars</option><option value="8">8 bars</option><option value="16">16 bars</option></select></label>
           <button class="btn small" type="button" id="stPrev" aria-label="Earlier bars">◀</button><button class="btn small" type="button" id="stNext" aria-label="Later bars">▶</button><button class="btn small" type="button" id="stLoop" aria-pressed="false">Loop these bars</button><span class="hint">or drag across the wave</span></div>
-        <div class="opts"><button class="btn primary" type="button" id="stAddAll">Add all four parts to Tracks</button><label for="stJoin"><input type="checkbox" id="stJoin"> as one track</label></div>
+        <div class="opts"><button class="btn primary" type="button" id="stAddAll">Add all four parts to Tracks</button><label for="stJoin"><input type="checkbox" id="stJoin"> as one track</label><button class="btn" type="button" id="stDj" title="Mix this song on the DJ decks with its parts switched on and off">Send to DJ</button></div>
         <details class="dev"><summary>Bars don’t line up? Fix the tempo or bar 1</summary><div class="opts"><label for="stBpm">Song tempo <input class="input inline" id="stBpm" type="number" min="40" max="240" step="0.01" style="width:92px"> BPM</label><button class="btn small" type="button" id="stHalf">Half</button><button class="btn small" type="button" id="stDouble">Double</button>
           <button class="btn small" type="button" id="stBeatL">◀ ½ beat</button><button class="btn small" type="button" id="stBeatR">½ beat ▶</button><button class="btn small" type="button" id="stBarHere">Bar 1 starts at the playhead</button></div></details>
       </div>
@@ -396,6 +396,15 @@
     </details>
   </section>
 </main>
+<!-- DJ VIEW (UX-27) -->
+<section id="dj" class="dj" hidden aria-labelledby="djH">
+  <div class="dj-top"><h2 id="djH">DJ</h2><span class="tag">Beta</span><span class="status" id="djStatus" role="status"></span>
+    <label for="djZoom">Zoom <input type="range" id="djZoom" min="3" max="16" value="12"></label><label for="djMaster">Master <input type="range" id="djMaster" min="0" max="100" value="80"></label>
+    <button class="btn small" type="button" id="djQuant" aria-pressed="true" title="Cues and loops snap to the beat">Snap to beat</button><button class="btn small" type="button" id="djRec" aria-pressed="false" title="Record the mix you hear">● Record mix</button><button class="btn small" type="button" id="djClose" title="Back to the studio (Esc)">Back to studio</button></div>
+  <div class="dj-waves"><canvas id="djWaveA" data-wave="A" aria-label="Deck A wave. Drag to scratch."></canvas><canvas id="djWaveB" data-wave="B" aria-label="Deck B wave. Drag to scratch."></canvas><i aria-hidden="true"></i></div>
+  <div class="dj-decks" id="djDecks"></div>
+  <div class="dj-lib"><div class="dj-lh"><h3>Crate</h3><label class="btn small primary" for="djFiles">+ Add songs</label><input type="file" id="djFiles" accept="audio/*,.mp3,.wav,.flac,.ogg,.m4a,.aac" multiple><button class="btn small" type="button" id="djMine">+ The song I’m making</button><button class="btn small ghost" type="button" id="djDemo">+ Demo loop</button><span class="hint">Songs stay in this browser. Keys: A deck Q W E 1–4 · B deck I O P 7–0</span></div><div id="djCrate" class="dj-crate"></div></div>
+</section>
 <footer class="credits"><p>Sound credits: Grand Piano from the Salamander Grand Piano V2 by Alexander Holm (CC BY 3.0). Sampled melodic instruments and basses from the FluidR3 GM SoundFont by Frank Wen (CC BY 3.0), via midi-js-soundfonts by Benjamin Gleitzman. Sampled drum kits and the hall reverb from the Tone.js audio collection (originally from Chris Wilson's web-audio-samples). 808, 909 and Trap kits and the synth basses are generated in the browser. Song splitting uses HTDemucs by Alexandre Défossez and Meta, run with ONNX Runtime Web by Microsoft (MIT).</p></footer>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script type="application/json" id="samples">__SAMPLES__</script>
