@@ -263,7 +263,7 @@ const TAKE={chunks:[],notes:[],open:null,proc:null,part:'melody',
     ASSIST.say(notes.length?`Got it: ${what}${PROJ.key?' in '+keyName(PROJ.key):''} on “${PART_NAME[part]}” with ${INST.get(inst).name}. Say “${ASSIST.name}, again” to redo it.`:`I didn’t catch any notes in that take. Try singing a bit louder, or closer to the mic, and say “${ASSIST.name}, sing the ${part} again”.`,{chips:notes.length?[PART_NAME[part],INST.get(inst).name]:[]});
   }
 };
-function makeBuf(pcm,sr){ const b=new AudioBuffer({length:Math.max(1,pcm.length),numberOfChannels:1,sampleRate:sr}); b.copyToChannel(pcm,0); return b; }
+function makeBuf(pcm,sr,right){ const b=new AudioBuffer({length:Math.max(1,pcm.length),numberOfChannels:right?2:1,sampleRate:sr}); b.copyToChannel(pcm,0); if(right) b.copyToChannel(right,1); return b; }
 
 
 /* ---------- UI ---------- */

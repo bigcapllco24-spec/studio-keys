@@ -423,6 +423,13 @@ try {
     await openSongs(); for (let i = 0; i < 2; i++) { document.querySelector(`[data-pdel="${k}"]`).click(); await W(150); } $('#projModal').hidden = true;
     await saveNamed(true); const quiet = await has(); await saveNamed(false); const saved = await has(); return { quiet, saved, hdr: $('#saveState').textContent, flag: store.get('detached', null) }; });
   ok('Save after deleting the open song saves it again', !sd.quiet && sd.saved && /^Saved/.test(sd.hdr) && !sd.flag, JSON.stringify(sd));
+  // SE-6: Stems. The model isn't downloaded here; the parts are stand-ins, so this covers tempo, mute, marking bars, adding (stretched, stereo), undo and reload data
+  const se = await E(async () => { const W = ms => new Promise(r => setTimeout(r, ms)); await newSong('Smoke stems'); await stemLoad(await makeDemo(), 'Smoke song.wav'); const bpm = STEM.bpm, t0 = STEM.t0;
+    STEM.stems = {}; STEM_KEYS.forEach(k => { STEM.stems[k] = STEM.buf; }); stemPeaks(); stemUI(); document.querySelector('[data-stm="vocals"]').click(); const btn = $('#stAddAll').textContent;
+    stemMark(0, 2); await stemToTracks(['drums', 'bass']); await W(200); const a = { bpm: CTRL.bpm, bars: PROJ.bars, n: PROJ.tracks.length, ch: AUD.get(PROJ.tracks[0].id).numberOfChannels, d: AUD.get(PROJ.tracks[0].id).duration };
+    undo(); const u = PROJ.tracks.length; redo(); setTempo(110); await stemToTracks(['drums']); const t = PROJ.tracks[PROJ.tracks.length - 1], b = AUD.get(t.id), sp = stemTempo([b.getChannelData(0), b.getChannelData(1)], 44100); await W(300); const r = await IDB.get('aud:' + t.id, 'audio');
+    return { bpm, t0, btn, a, u, d: b.duration, want: PROJ.bars * 240 / 110, sp: sp && sp.bpm, right: !!(r && r.dataR) }; });
+  ok('Stems: tempo found, muted part left out, bars added in time (stretched to 110 BPM), stereo kept, undo', se.bpm === 120 && se.t0 < 0.02 && se.btn === 'Add drums + bass + the rest to Tracks' && se.a.bpm === 120 && se.a.bars === 2 && se.a.n === 2 && se.a.ch === 2 && Math.abs(se.a.d - 4) < 0.01 && se.u === 0 && Math.abs(se.d - se.want) < 0.01 && (se.sp === null || Math.abs(se.sp - 110) < 1) && se.right, JSON.stringify(se));
 } catch (e) { ok('test run', false, e.message); }
 ok('no page errors', !errs.length, errs.slice(0, 3).join(' | '));
 await b.close();

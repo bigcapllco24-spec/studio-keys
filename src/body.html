@@ -4,7 +4,7 @@
     <div class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
     <div><h1>Studio Keys</h1><div class="sub" id="greet">Your personal MIDI studio</div></div>
   </div>
-  <nav class="jump" aria-label="Sections"><a href="#studio">Studio</a><a href="#sounds">Sounds</a><a href="#effects">Effects</a><a href="#sing">Sing</a><a href="#lab">Sound Lab</a></nav>
+  <nav class="jump" aria-label="Sections"><a href="#studio">Studio</a><a href="#sounds">Sounds</a><a href="#effects">Effects</a><a href="#sing">Sing</a><a href="#stems">Stems</a><a href="#lab">Sound Lab</a></nav>
   <div class="pills">
     <span class="themes" role="group" aria-label="Colour theme">
       <button type="button" data-theme="emerald" title="Emerald: bottle green and jade" style="background:#1fbf83;--sw:#14261f"></button>
@@ -319,6 +319,29 @@
     </div>
   </section>
 
+  <!-- STEMS (SE-6) -->
+  <section class="panel stems" id="stems" aria-labelledby="stemsH">
+    <div class="panel-head"><h2 id="stemsH">Stems</h2><span class="tag">Beta · split a song</span></div>
+    <p class="lede">Load a song, split it into vocals, drums, bass and everything else, listen with parts turned off, then put the part you want on a track.</p>
+    <label class="drop" id="stDrop" for="stFile"><span>Drop an MP3, WAV, FLAC, OGG or M4A here, or <u>choose a file</u></span><input type="file" id="stFile" accept="audio/*,.mp3,.wav,.flac,.ogg,.m4a,.aac"></label>
+    <div class="row" style="justify-content:space-between"><span class="file-meta" id="stMeta">No song loaded</span><span class="row"><button class="btn small ghost" type="button" id="stLast" hidden>Open last split</button><button class="btn small ghost" type="button" id="stDemo">Try the demo loop</button></span></div>
+    <div class="opts"><button class="btn primary" type="button" id="stSplit" disabled>Split into parts</button><button class="btn" type="button" id="stCancel" hidden>Cancel</button><span class="status" id="stStatus" role="status"></span></div>
+    <div class="st-prog" id="stProg" hidden><i id="stBar"></i></div>
+    <div id="stMain" class="st-main" hidden>
+      <div class="opts"><button class="btn" type="button" id="stPlay">▶ Play</button><span class="file-meta" id="stTime">0:00.0</span><span class="hint">Tap the wave to jump</span></div>
+      <div id="stLanes" class="st-lanes"></div>
+      <div id="stUse" class="st-use" hidden>
+        <div class="opts"><b id="stSel">Bars 1–4</b><label for="stLen">Length <select class="select inline" id="stLen"><option value="1">1 bar</option><option value="2">2 bars</option><option value="4" selected>4 bars</option><option value="8">8 bars</option><option value="16">16 bars</option></select></label>
+          <button class="btn small" type="button" id="stPrev" aria-label="Earlier bars">◀</button><button class="btn small" type="button" id="stNext" aria-label="Later bars">▶</button><button class="btn small" type="button" id="stLoop" aria-pressed="false">Loop these bars</button><span class="hint">or drag across the wave</span></div>
+        <div class="opts"><button class="btn primary" type="button" id="stAddAll">Add all four parts to Tracks</button><label for="stJoin"><input type="checkbox" id="stJoin"> as one track</label></div>
+        <details class="dev"><summary>Bars don’t line up? Fix the tempo or bar 1</summary><div class="opts"><label for="stBpm">Song tempo <input class="input inline" id="stBpm" type="number" min="40" max="240" step="0.01" style="width:92px"> BPM</label><button class="btn small" type="button" id="stHalf">Half</button><button class="btn small" type="button" id="stDouble">Double</button>
+          <button class="btn small" type="button" id="stBeatL">◀ ½ beat</button><button class="btn small" type="button" id="stBeatR">½ beat ▶</button><button class="btn small" type="button" id="stBarHere">Bar 1 starts at the playhead</button></div></details>
+      </div>
+    </div>
+    <p class="hint" id="stNote">The first split downloads the splitter (about 200 MB, kept in this browser). It works best on a laptop; phones may run out of memory.</p>
+    <p class="hint">Split songs you made or have permission to use. Parts from other people’s songs are for practice and private sketches; don’t release them without the rights holder’s OK. Splitting happens on your device; your song is never uploaded.</p>
+  </section>
+
   <!-- SOUND LAB -->
   <section class="panel lab" id="lab" aria-labelledby="labH">
     <div class="panel-head"><h2 id="labH">Sound Lab</h2><span class="tag">Beta · element extraction</span></div>
@@ -373,6 +396,6 @@
     </details>
   </section>
 </main>
-<footer class="credits"><p>Sound credits: Grand Piano from the Salamander Grand Piano V2 by Alexander Holm (CC BY 3.0). Sampled melodic instruments and basses from the FluidR3 GM SoundFont by Frank Wen (CC BY 3.0), via midi-js-soundfonts by Benjamin Gleitzman. Sampled drum kits and the hall reverb from the Tone.js audio collection (originally from Chris Wilson's web-audio-samples). 808, 909 and Trap kits and the synth basses are generated in the browser.</p></footer>
+<footer class="credits"><p>Sound credits: Grand Piano from the Salamander Grand Piano V2 by Alexander Holm (CC BY 3.0). Sampled melodic instruments and basses from the FluidR3 GM SoundFont by Frank Wen (CC BY 3.0), via midi-js-soundfonts by Benjamin Gleitzman. Sampled drum kits and the hall reverb from the Tone.js audio collection (originally from Chris Wilson's web-audio-samples). 808, 909 and Trap kits and the synth basses are generated in the browser. Song splitting uses HTDemucs by Alexandre Défossez and Meta, run with ONNX Runtime Web by Microsoft (MIT).</p></footer>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script type="application/json" id="samples">__SAMPLES__</script>
