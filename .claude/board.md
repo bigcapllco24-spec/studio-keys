@@ -1,5 +1,5 @@
 # Studio Keys board (mirror of Studio Keys HQ)
-Last updated: 20 Dec 2026, 13:35 IST (Sun 09:13 IST check-in). Nothing new from the owner since 19 Nov. Daily test 20 Dec: main healthy; 2 bugs → AI-16 (fixed, test link) and UX-26 (needs design). 19 Dec: UX-25 (test link), SE-13 (needs design), RES-9.
+Last updated: 26 Dec 2026, 00:45 IST (Sat 00:13 IST check-in). Nothing new from the owner since 19 Nov. 26 Dec: RES-10 weekly sweep. Daily test 20 Dec: main healthy; 2 bugs → AI-16 (fixed, test link) and UX-26 (needs design). 19 Dec: UX-25 (test link), SE-13 (needs design), RES-9.
 
 ## Awaiting build OK (owner tries the test link, in HQ)
 - AI-16 · assistant-dev · S · Bug (QA 20 Dec, qa-2026-12-20-1): one-part comments about pitch, tone, length and hats change only that part: 'too high/deeper/lift/drop … down' move it an octave (bass only if it stays ≥ E1, else deeper by tone), darker/brighter move its high cut (2-4 dB measured; brighter adds light drive), 'short and choppy' = longer, 'too long/smeared' = shorter, open-hat and hats comments change only hat hits, 'drop them down' no longer deletes the chords, 'the keys' = the chords, never a second copy. Round 1. https://studio-keys.bigcapllco24.workers.dev/p/preview-ai-16/ · head 95aab10 · BUILT ON preview-ai-15 (approving AI-16 ships AI-15, AI-14, AI-9) · tester READY on re-check after fix 1 (`AI-16-test.md`, `AI-16-fix1.md`, `AI-16-retest.md`; old 35/35 vs main 16, new 33-35/35 vs 9-12, mocked AI 15/15, sung bass 12/12); check OK 127. RELEASE DEPLOYS THE WORKER (AI-9/14/15 lines + 4 AI-16 lines; AI-16 lines not yet tried on Llama).
@@ -53,6 +53,7 @@ Last updated: 20 Dec 2026, 13:35 IST (Sun 09:13 IST check-in). Nothing new from 
 - RES-1 · music-researcher · S · How AI music tools and DAWs turn voice and humming into parts; ideas for Studio Keys.
 
 ## Research
+- RES-10 · done 26 Dec · Market and ideas sweep: ChatGPT/Codex instrumental music + SFX (paid, audio only); BandLab Studio goes paid (22 Jan 2027); Haiku 5.5 price unchanged + cache reads (AI-11); no new Workers AI models; Cubasis 3.9 6-stem split (SE-6); Mureka V9.6 per-section dynamics (SE-12); ideas Call it live (M), Sing the build (S-M), Made by you (S); lead tip: one combined weekly test link (`.claude/research/RES-10-market-sweep-2026-12-26.md`).
 - RES-9 · done 19 Dec · Market and ideas sweep: melody-first trend (Lyria 4, Suno v6.1, Suno Spin); AI-11 third candidate DeepSeek V4.1 Flash (Workers AI); AI-10 Chrome 159 speech end times; SE-12 section energy levels; ideas Jam mode (M), Hook first (M), Best take (S-M) (`.claude/research/RES-9-market-sweep-2026-12-19.md`).
 - RES-6 · done 14 Nov · Finding key and chords in a song: plain-JS chroma + EDM key profiles + chord templates; licences; 'DJ key' not 'Camelot' (`.claude/research/RES-6-key-and-chords.md`).
 - RES-5 · done 13 Nov · Stem separation in the browser + phone app options (`.claude/research/RES-5-stem-separation.md`; market good 4/5).
