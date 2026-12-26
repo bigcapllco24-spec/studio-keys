@@ -775,6 +775,24 @@ try {
     ASSIST.say = o; return R; });
   ok('AI-17 fix 2: after a mouse edit on the drums "make it groovier" / "make the drums funkier" / the AI\'s add_drums keep one Drums track with your hit; untouched drums get a new take on the same track; "add another drum track" adds one; the own-chords decline names a phrase that adds chords',
     Object.keys(a17c).length === 6 && Object.values(a17c).every(Boolean), JSON.stringify(a17c));
+  // AI-17 fix 3 (QA 26 Dec re-check 2): a genre after a part is the song's (no copy of the part, the style tempo applies, offline and AI);
+  // drums the user played get Keys' beat as "Drums 2" next to them, and "new drums" there keeps them with no tempo change
+  const a17d = await E(async () => { const R = {};
+    const ai = (text, acts) => { ASSIST.engine = 'llama'; LAST_TEXT.text = text; BATCH.notes = []; let done = []; try { done = runActions(acts); } finally { ASSIST.engine = null; LAST_TEXT.text = ''; } return done.join(' | '); };
+    const names = () => PROJ.tracks.map(t => t.name).join(',');
+    const song = async (...ws) => { await newSong('Smoke AI-17d'); ASSIST.engine = null; ASSIST.voice = false; ASSIST.focus = null; for (const w of ['drums like ben bohmer', ...ws]) await ASSIST.run(w); };
+    await song('add some chords'); await ASSIST.run('make it techno'); R.technoChords = names() === 'Drums,Chords' && Math.round(CTRL.bpm) === 130;
+    await song('add a bassline'); await ASSIST.run('make a dnb beat'); R.dnbBass = names() === 'Drums,Bassline' && Math.round(CTRL.bpm) === 174 && PROJ.tracks[0].style === 'dnb';
+    await song('add some chords'); ai('make it techno', [{ type: 'style', style: 'techno' }]); R.aiTechno = names() === 'Drums,Chords' && Math.round(CTRL.bpm) === 130;
+    await song('add some chords'); ai('make it techno', [{ type: 'add_chords', instrument: 'supersaw' }]); R.aiChordsCopy = names() === 'Drums,Chords' && Math.round(CTRL.bpm) === 130;
+    await song('add some chords'); await ASSIST.run('make the chords brighter'); R.onePart = names() === 'Drums,Chords' && Math.round(CTRL.bpm) === 122;
+    const played = async () => { await song(); const d = PROJ.tracks[0]; d.gen = false; delete d.recipe; d.name = 'Acoustic Kit'; undoBoundary(); saveProject(); undoBoundary(); ASSIST.focus = null; return JSON.stringify(d.events); };
+    let p0 = await played(); await ASSIST.run('drums like disclosure'); R.playedLayer = names() === 'Acoustic Kit,Drums 2' && JSON.stringify(PROJ.tracks[0].events) === p0; undo(); R.playedUndo = names() === 'Acoustic Kit';
+    p0 = await played(); await ASSIST.run('new techno drums'); R.playedNew = names() === 'Acoustic Kit' && Math.round(CTRL.bpm) === 122;
+    await played(); ai('new techno drums', [{ type: 'style', style: 'techno' }, { type: 'add_drums', style: 'techno' }]); R.aiPlayedNew = names() === 'Acoustic Kit' && Math.round(CTRL.bpm) === 122;
+    return R; });
+  ok('AI-17 fix 3: "make it techno" after chords adds no Chords 2 and goes to 130 (offline and AI, even when the AI sends add_chords); "make a dnb beat" after a bassline is 174; "make the chords brighter" stays one part; played drums + "drums like disclosure" add "Drums 2" and keep the played notes (one Undo); "new techno drums" there keeps them and the tempo',
+    Object.keys(a17d).length === 9 && Object.values(a17d).every(Boolean), JSON.stringify(a17d));
 } catch (e) { ok('test run', false, e.message); }
 ok('no page errors', !errs.length, errs.slice(0, 3).join(' | '));
 await b.close();
