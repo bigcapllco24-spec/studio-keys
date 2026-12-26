@@ -97,7 +97,8 @@ function hatStepOf(rec,dir){ const h=(rec&&rec.hats)||'8th', r=!!(rec&&rec.rolls
   if(dir>0) return r?null:h==='none'||h==='quarter'?{hats:'8th',rolls:false}:h==='offbeat'?{hats:'offbeat16',rolls:false}:h==='8th'||h==='offbeat16'?{hats:'16th',rolls:false}:h==='trap'||h==='drill'?{hats:'16th',rolls:true}:{rolls:true};
   return r?{rolls:false}:h==='16th'||h==='shuffle16'||h==='trap'||h==='drill'?{hats:'8th',rolls:false}:h==='offbeat16'?{hats:'offbeat',rolls:false}:h==='8th'?{hats:'quarter',rolls:false}:null; }
 const HAT_WORD={offbeat:'off-beat hats',offbeat16:'off-beat hats with 16th ghosts','8th':'8th hats','16th':'16th hats',shuffle16:'shuffled 16th hats',trap:'trap hats with rolls',drill:'drill hats with rolls',quarter:'quarter-note hats',none:'no hats'};
-const hatWord=rec=>{ const w=HAT_WORD[rec.hats]||'hats'; return w+(rec.rolls&&!/^(trap|drill|none)$/.test(rec.hats)?(/ with /.test(w)?' and rolls':' with rolls'):''); };
+/* straight 16ths are "rolling", only swung ones "shuffled" (AI-17: Black Coffee's beat said shuffled at 0% swing) */
+const hatWord=rec=>{ const w=rec.hats==='shuffle16'&&(+rec.swing||0)<0.02?'rolling 16th hats':HAT_WORD[rec.hats]||'hats'; return w+(rec.rolls&&!/^(trap|drill|none)$/.test(rec.hats)?(/ with /.test(w)?' and rolls':' with rolls'):''); };
 /* swing: a number (0..0.4, 0.333 = full triplet swing; above 1 it is a percent, 50 straight to 66 triplet), "58%",
    or words ("more", "less", "a bit more", "a bit less", "none"), stepped from the beat's current swing (curSwing).
    The user's own swing words win over the AI's number, once per request, so "less swing" always steps down. */
