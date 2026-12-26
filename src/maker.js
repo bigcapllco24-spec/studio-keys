@@ -529,9 +529,10 @@ function songNoun(raw){ raw=String(raw||''); if(!SONG_NOUN.test(raw)) return raw
     if(/\b(add|layer|sing|hum|whistle|play|record|put|write|another|second)\b/.test(cl)) return m; /* "add a techno tune on top": a melody */
     let b=pre.length; while(b>0&&GENRE_FILL.test(pre[b-1])) b--; let before=false; for(let k=1;k<=4&&b-k>=0;k++) if(genreRun(pre.slice(b-k,b))){ before=true; break; }
     let a=0; while(a<post.length&&a<5&&GENRE_LINK.test(post[a])) a++; const after=post.slice(0,a).some(x=>/^(like|la|style|similar|sounding|sounds|by)$/.test(x))&&genreRun(post.slice(a));
-    /* "make this tune techno", "turn my tune into dnb", "make this tune more like Disclosure": the song too ("the tune" alone stays the melody) */
-    let c=0; while(c<post.length&&c<4&&/^(into|a|an|more|sound|like|feel|proper|full|bit|little|kinda)$/.test(post[c])) c++; const mine=/^(this|my|our|whole)$/.test(pre[pre.length-1]||'')&&genreRun(post.slice(c));
-    return before||after||mine?(/s$/i.test(m)?'tracks':'track'):m; }); }
+    /* "make this tune techno", "turn my tune into dnb", "make this tune more like Disclosure": the song too, read as "it" ("make it techno";
+       "make this track …" would be the full-track layout); "the tune" alone stays the melody */
+    let c=0; while(c<post.length&&c<4&&/^(into|a|an|more|sound|like|feel|proper|full|bit|little|kinda)$/.test(post[c])) c++; const mine=/^(this|my|our)$/.test(pre[pre.length-1]||'')&&genreRun(post.slice(c));
+    return mine?'qqitqq':before||after?(/s$/i.test(m)?'tracks':'track'):m; }).replace(/\b(?:this|my|our)\s+qqitqq/gi,'it').replace(/qqitqq/g,'it'); }
 /* "make it softer" right after the bass: the bass (the focus). Song-wide words, transport and arrangement keep their meaning.
    A tempo or song length anywhere in the request ("make it 140 and add a clap", "make it 6 minutes") stays the song's: it is set aside while
    the rest of the words go to the part, then put back (AI-17 fix 1); a decade ("make it 70s") is never the part either */
