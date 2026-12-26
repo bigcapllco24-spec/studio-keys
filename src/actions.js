@@ -671,8 +671,14 @@ const ACT={
     /* "busier drums" at full energy (or "calmer" at the sparsest): nothing changes, so say so instead of "Done" (QA, 21 Nov) */
     const e0=clamp(Math.round(+t.recipe.energy||3),1,5);
     if(Object.keys(over).join()==='energy'&&clamp(Math.round(over.energy),1,5)===e0){ songNote(e0>=5?'The drums are already at full energy (5 of 5), so I left them. Want more percussion, 16th hats or a shaker?':'The drums are already as sparse as they go (1 of 5). Want the hats off, or a simpler kick?'); BATCH.declined=true; return; }
+    const sig0=JSON.stringify(t.events), keep0={recipe:t.recipe,desc:t.desc};
     if((a.fresh?regenTrack(t,{recipe:over}):regenHats(t,over))==null) return ownKept(t); BATCH.swingShown=over.swing!==undefined||BATCH.swingShown;
     if(!a.fresh&&regenHats.same&&(over.open||over.shaker)&&Object.keys(over).every(k=>k==='open'||k==='shaker')) return sameHats(t,over.open?'open':'shaker');
+    /* the new take plays exactly the same hits ("busier" on a garage beat at energy 3): busier adds a percussion layer or ghost snares on empty
+       steps; anything else says nothing changed, never a groove listing (AI-17) */
+    if(over.swing===undefined&&JSON.stringify(t.events)===sig0){ Object.assign(t,keep0);
+      if(Object.keys(over).join()==='energy'&&over.energy>e0){ const m=ownBusier(t,{energy:over.energy}); if(m) return `Drums busier (energy ${t.recipe.energy} of 5): ${m.n} ${m.n===1?'hit':'hits'} added (${m.kinds.join(', ')}), the rest of the beat as it was`; }
+      songNote('The drums already play like that, so nothing changed. Say “new drums” for a different groove.'); BATCH.declined=true; return; }
     if(over.swing===undefined) return over.energy!==undefined&&Object.keys(over).length===1?`Drums ${over.energy>e0?'busier':'simpler'} (energy ${clamp(Math.round(over.energy),1,5)} of 5): ${t.desc}`:`Groove: ${t.desc}`;
     const sw=swingWords(+t.recipe.swing||0,prev); return Object.keys(over).length>1?`${sw}; ${t.desc}`:sw; },
   vary(a){ const t=findTrack(a.track||'drums'); if(!t) return;
