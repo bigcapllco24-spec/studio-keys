@@ -1,0 +1,32 @@
+# AI-17 re-check after fix 1 · qa-tester · preview-ai-17 @ fdd0f84 · 26 Dec 2026
+Verdict: NOT READY (one medium problem, a new way into an old bug; small fix). Both fix-1 targets pass: the tempo/length phrases now match main everywhere, and the hats-out reply is true in 16/16 cases.
+
+## Problems
+1. MEDIUM · assistant (offline) · after a mouse edit on the drums, "make it groovier" or "make it funkier" adds a SECOND full Drums track that plays over your edited beat.
+   Steps: new song → "drums like ben bohmer" → "add a bassline" → "add some chords" → open the Drums editor, draw one closed hat (draw mode, one click) → close the editor → type "make it groovier".
+   Result: tracks Drums(165), Bassline, Chords, Drums(164): two beats play at once. Reply: "Done: Ben Böhmer-style drums on Melodic House Kit: …" (sounds as if the drums changed). One Undo removes it. Reproduced 7/7 (Böhmer ×5, Disclosure ×2); "make it funkier" the same 2/2.
+   Main: "make it groovier" in the same spot is can't-do (nothing changes). Cause: fix 1's new focus rule makes the drums the focus, so the words become "make the drums groovier". On edited drums that wording already adds a second Drums track on main (pre-existing, main 1/1, branch 2/2), so the root is older, but fix 1 sends the most natural wording there. Without a drawn hit, "make the drums groovier" makes a new take on the same track (main and branch), as before.
+   Likely files: src/maker.js (groovier/funkier on the drums becomes add_drums) and src/actions.js (add_drums on a hand-edited Drums track adds a new track instead of the groove/ownGroove path or an honest decline).
+
+## Checked (numbers)
+- check.sh: run 1 CHECK FAILED 2/127 ("song: opening the app… reopens intact" and "Undo right after opening a song", which reopened "Smoke sing" instead of "Before reload"). That run had my Chrome jobs running beside it (load ~3), and this save-before-reload check is known to be flaky under load (QA 15 Nov). Run 2 on its own: CHECK OK, 129 PASS, SMOKE OK 127/127, 0 FAIL, 3:57.
+- t4 tempo/length phrases (15 + 8) vs main: 23/23 now match main (first branch run: 8 wrong). "make it 140 and add a clap" 140, no new track; "make it 126 and add a shaker" 126; "make it 124 and arrange it" 124 + Full; "make it 120 and add a bassline" after chords 120 + Bassline; "make it 6 minutes" Club 5:46; "make it 3 minutes (long)" Full 2:53; "make it 70s" can't-do, no track. "an 808", "8 bars", "909" and "2 octaves lower" are not read as a tempo.
+- t6c mocked AI (5): 5/5 same as main (tempo kept, {arrange club} arranges, no Melody tracks).
+- t7, 15 new offline compound wordings: branch equal or better than main on all 15, no stray tracks. Right: "can you make it 6 minutes long" (Club 5:46), "124 bpm and add some chords", "make it a 5 minute track" (5:15), "add a shaker and make it 128" (128, honest "shaker already there"; main ignored 128 and re-grooved), "make it 4 minutes and add some chords" (Chords + Full 4:12), "could you take it up to 127 please", "add a 909 clap" (no tempo change), "make it 8 bars and add some chords" (8 bars + Chords). Better than main: "speed it up to 130 and give me another one" changes the chords (main: drums); "bring the tempo down to 120 and make it softer" softens the bass (main: neither). Offline misses that main has too: see low items 1-3.
+- t7, 10 mocked AI actions for the same wordings: branch 10/10 right, main 8/10 (main: a bare {vary} gave new drums instead of chords, and {reshape chords shorter} was dropped after the tempo).
+- t6b hats-out reply (live AI {hats:none} on edited drums), 4 artists × 4 draws: 16/16 true. No drawn hat: "Hi-hats out; 48 hits taken out (the shaker and open hats still play)". 1 drawn hat: "…, the hat you drew stays". Closed + open or 2 closed: "the 2 hats you drew stay". The kinds it names as still playing are really there in 16/16. (The 3 Black Coffee closed-hat draws found no free step, so those cases tested no drawn hat, still true.)
+- Focus rule (t8 plus t10, real mouse clicks): 14/14 right. No edit → "another one" = new chords, the previous behaviour. Drums edit → "another one" = new drums, and the second "another one" stays on the drums. Bass edit → "make it louder" = bass +2.8 dB (full); "make it softer" = bass −5 dB. Chords edit after a bass request → "make it softer" = chords; "another one" = honest decline ("Chords is your own part…"). Bass edit → "make it 126" = tempo only. Drums edit → "make the chords louder" = chords; "add a melody" = Melody only. Editor opened with no change → chords. Drums edit then Undo → chords. Drums + bass edits → focus kept (chords). Misfire: "make it groovier" (problem 1).
+- Regression: t3 10 edited-drum words × 2 artists (Disclosure, Böhmer) match the first run (drawn hits kept, exact counts, 1 Undo each), except "another one", which now gives new drums, as fix 1 intends (first run: chords). t5 one-part 10/12, same as the first run. Sung bass over Black Coffee: 9 notes (first run 10), C2-C3, mic off afterwards, softer/deeper keep the notes. 16-turn conversation identical to the first run, turn by turn. 0 page errors in all runs.
+
+## Low one-liners
+1. Offline "slow it down to 118" gives 117 and "speed it up to 130" gives 127: the number is ignored and it moves a 5 BPM step (main too).
+2. Offline "set the bpm to 125, then add a melody" and "bring the tempo down to 120 …" say can't-do for the tempo (main too); "make the flute 2 octaves lower and the tempo 124" only changes the tempo (main too).
+3. Offline "make them shorter" after chords is can't-do (main too; the AI's reshape works).
+4. Chords decline reads "Say “add a new chords”": wrong grammar.
+5. After a hand edit, "another one" on drums replaces your edited beat, but on chords it declines: the two parts are inconsistent (pre-existing difference, now easier to reach).
+6. An Undo of one of Keys' changes counts as a hand edit and moves the focus to that part (usually the same part, so harmless).
+7. check.sh 3:57 alone (budget 3:00).
+8. My first run's low items 3-9 are unchanged; #1 (groovier after chords → Chords 2) and #2 (focus after a mouse edit) are fixed.
+
+Files: /home/claude/qa/2026-12-26-ai17r/ (check.log, check2.log, t4*, t6c, t6b2, t7-branch/main, t8-branch/main, t9, t10.json, t3-branch-*.json, t5, s5, js/, shots/)
+Screenshots: shots/t10b-03-groovier-two-drum-tracks.png and shots/t10c-01-groovier-track-list.png (the readout shows "4 TRACKS"), shots/t10-01/02-chords-edited.png, shots/t8-branch-01-end.png, shots/t3-branch-*-01-edited.png, shots/t5-branch-01-sung-bass.png
