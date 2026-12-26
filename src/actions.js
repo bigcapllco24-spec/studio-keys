@@ -793,7 +793,7 @@ const ACT={
   style(a){ const s=pickStyle(a.style||a.value)||(findArtist(a.style||a.value)||{}).style; if(!s) return; PROJ.style=s;
     /* a new genre ends the old artist reference, so the next part ("…and add a bassline", or next turn) is made in the new genre, not back
        in the artist's (AI-17 fix 5: "make it techno" then "add a bassline" went back to melodic house) */
-    if(PROJ.ref&&!findArtist(a.style||a.value)){ const R=findArtist(PROJ.ref); if(R&&R.style!==s) PROJ.ref=null; }
+    if(PROJ.ref&&pickStyle(a.style||a.value)){ const R=findArtist(PROJ.ref); if(R&&R.style!==s) PROJ.ref=null; }
     if(a.keepTempo!==true && !a.bpm) setTempo(STYLES[s].bpm); return `${STYLES[s].name} style`; },
   drum_pattern(a){ const rows=a.rows||a.pattern||{}; const spec={};
     for(const [name,str] of Object.entries(rows)){ const n=DRUM_WORD[String(name).toLowerCase()]||parsePitch(name)||(+name||null); if(n&&typeof str==='string') spec[n]=str.replace(/[^xo.|X-]/g,'').replace(/X/g,'x').replace(/-/g,'.'); }
