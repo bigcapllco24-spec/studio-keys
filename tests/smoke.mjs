@@ -806,6 +806,21 @@ try {
     return R; });
   ok('AI-17 fix 4: "make it a techno tune" after chords goes to 130 with no new Melody (offline and AI); the AI\'s garage style + add_chords for "make this a garage tune" gives 132 and no Chords 2; "turn this into a dnb tune" after a bassline is 174; "make the melody poppier" stays one part at 122',
     Object.keys(a17e).length === 5 && Object.values(a17e).every(Boolean), JSON.stringify(a17e));
+  // AI-17 fix 5 (QA 26 Dec re-check 4): the one-part guard by structure: a song-level clause next to a part keeps the style and tempo,
+  // an empty song keeps every part the AI built, "a tune like <artist>" is the vibe without a layout, and the reply never claims a dropped tempo
+  const a17f = await E(async () => { const R = {};
+    const ai = (text, acts, reply) => { ASSIST.engine = 'llama'; LAST_TEXT.text = text; BATCH.notes = []; let h = ''; try { runActions(acts); h = honestReply(reply || ''); } finally { ASSIST.engine = null; LAST_TEXT.text = ''; } return h; };
+    const names = () => PROJ.tracks.map(t => t.name).join(','), bpm = () => Math.round(CTRL.bpm);
+    const song = async (...ws) => { await newSong('Smoke AI-17f'); ASSIST.engine = null; ASSIST.voice = false; ASSIST.focus = null; for (const w of ws) await ASSIST.run(w); };
+    await song('drums like ben bohmer', 'add some chords'); await ASSIST.run('add a bassline and make it techno'); R.offAddTechno = names() === 'Drums,Chords,Bassline' && bpm() === 130 && PROJ.style === 'techno';
+    await song('drums like ben bohmer', 'add some chords'); await ASSIST.run('make it a techno tune and add a bassline'); R.offTuneAdd = names() === 'Drums,Chords,Bassline' && bpm() === 130 && PROJ.style === 'techno';
+    await song('drums like ben bohmer', 'add some chords'); const h1 = ai('add a bassline and make it techno', [{ type: 'add_bass' }, { type: 'style', style: 'techno' }], 'Bassline, and techno at 130.'); R.aiAddTechno = names() === 'Drums,Chords,Bassline' && bpm() === 130 && /130/.test(h1);
+    await song(); ai('make me a techno tune', [{ type: 'style', style: 'techno' }, { type: 'add_drums', style: 'techno' }, { type: 'add_bass' }, { type: 'add_melody', style: 'techno' }]); R.aiEmpty = names() === 'Drums,Bassline,Melody' && bpm() === 130;
+    await song('drums like ben bohmer', 'add a bassline'); await ASSIST.run('make it a tune like kaytranada'); R.tuneLike = !songArranged() && bpm() === 112;
+    await song('drums like ben bohmer'); const h2 = ai('add some chords', [{ type: 'add_chords' }, { type: 'style', style: 'dnb' }], 'Chords, and dnb at 174.'); R.noFalseTempo = bpm() === 122 && !/174|dnb/.test(h2);
+    return R; });
+  ok('AI-17 fix 5: "add a bassline and make it techno" / "make it a techno tune and add a bassline" add the bass and go to techno 130 (offline and AI); an empty song keeps the AI\'s drums, bass and lead; "make it a tune like kaytranada" is the vibe with no layout; a dropped dnb style is never claimed at 174',
+    Object.keys(a17f).length === 6 && Object.values(a17f).every(Boolean), JSON.stringify(a17f));
 } catch (e) { ok('test run', false, e.message); }
 ok('no page errors', !errs.length, errs.slice(0, 3).join(' | '));
 await b.close();
