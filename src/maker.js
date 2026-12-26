@@ -520,7 +520,7 @@ function genreSaid(raw){ const t=askText(raw); if(ROLE_WORDS.some(([k,re])=>k!==
 /* "make it a techno tune", "turn this into a dnb tune", "a proper house banger", "make it a disclosure type tune", "a tune like Bodzin": the
    whole song in that genre, never a new melody ("tune" is otherwise a melody word). The noun becomes "track", which reads as the song
    everywhere (the offline brain, the one-part guard, genreSaid), so the AI's style action and its tempo stay (AI-17 fix 4). "add a techno
-   tune", "sing a house tune" and "make the tune more techno" (no genre right before it) stay about a melody. */
+   tune", "sing a house tune" and "make the tune more techno" (no genre next to it, "the tune") stay about a melody. */
 const SONG_NOUN=/\b(tunes?|bangers?|anthems?|records?)\b/gi, GENRE_FILL=/^(type|style|styled|kind|sort|of|ish|esque|inspired|sounding|influenced|flavou?red|vibe|vibes|proper|real|full|whole|banging|bangin|nice|sick|big|deep|dark|summer|club|dance|little|quick|new|fresh|a|an)$/, GENRE_LINK=/^(like|a|an|the|la|in|style|of|similar|to|that|sounds|sounding|kinda|kind|sort|some|bit|vibe|vibes|from|by)$/;
 function genreRun(ws){ for(let k=Math.min(4,ws.length);k>=1;k--){ const s=ws.slice(0,k).join(' '); if(STYLE_WORDS.some(([g,re])=>new RegExp('^(?:'+re.source+')$').test(s))) return true; const A=artistIn(s); if(A&&A.names.some(n=>normName(n)===normName(s))) return true; } return false; }
 function songNoun(raw){ raw=String(raw||''); if(!SONG_NOUN.test(raw)) return raw; SONG_NOUN.lastIndex=0;
@@ -529,7 +529,9 @@ function songNoun(raw){ raw=String(raw||''); if(!SONG_NOUN.test(raw)) return raw
     if(/\b(add|layer|sing|hum|whistle|play|record|put|write|another|second)\b/.test(cl)) return m; /* "add a techno tune on top": a melody */
     let b=pre.length; while(b>0&&GENRE_FILL.test(pre[b-1])) b--; let before=false; for(let k=1;k<=4&&b-k>=0;k++) if(genreRun(pre.slice(b-k,b))){ before=true; break; }
     let a=0; while(a<post.length&&a<5&&GENRE_LINK.test(post[a])) a++; const after=post.slice(0,a).some(x=>/^(like|la|style|similar|sounding|sounds|by)$/.test(x))&&genreRun(post.slice(a));
-    return before||after?(/s$/i.test(m)?'tracks':'track'):m; }); }
+    /* "make this tune techno", "turn my tune into dnb", "make this tune more like Disclosure": the song too ("the tune" alone stays the melody) */
+    let c=0; while(c<post.length&&c<4&&/^(into|a|an|more|sound|like|feel|proper|full|bit|little|kinda)$/.test(post[c])) c++; const mine=/^(this|my|our|whole)$/.test(pre[pre.length-1]||'')&&genreRun(post.slice(c));
+    return before||after||mine?(/s$/i.test(m)?'tracks':'track'):m; }); }
 /* "make it softer" right after the bass: the bass (the focus). Song-wide words, transport and arrangement keep their meaning.
    A tempo or song length anywhere in the request ("make it 140 and add a clap", "make it 6 minutes") stays the song's: it is set aside while
    the rest of the words go to the part, then put back (AI-17 fix 1); a decade ("make it 70s") is never the part either */

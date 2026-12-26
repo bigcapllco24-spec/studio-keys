@@ -793,6 +793,19 @@ try {
     return R; });
   ok('AI-17 fix 3: "make it techno" after chords adds no Chords 2 and goes to 130 (offline and AI, even when the AI sends add_chords); "make a dnb beat" after a bassline is 174; "make the chords brighter" stays one part; played drums + "drums like disclosure" add "Drums 2" and keep the played notes (one Undo); "new techno drums" there keeps them and the tempo',
     Object.keys(a17d).length === 9 && Object.values(a17d).every(Boolean), JSON.stringify(a17d));
+  // AI-17 fix 4 (QA 26 Dec re-check 3): a genre or artist + "tune" is the whole song (style and tempo), never a new Melody; the AI's style stays
+  const a17e = await E(async () => { const R = {};
+    const ai = (text, acts) => { ASSIST.engine = 'llama'; LAST_TEXT.text = text; BATCH.notes = []; let done = []; try { done = runActions(acts); } finally { ASSIST.engine = null; LAST_TEXT.text = ''; } return done.join(' | '); };
+    const names = () => PROJ.tracks.map(t => t.name).join(',');
+    const song = async (...ws) => { await newSong('Smoke AI-17e'); ASSIST.engine = null; ASSIST.voice = false; ASSIST.focus = null; for (const w of ['drums like ben bohmer', ...ws]) await ASSIST.run(w); };
+    await song('add some chords'); await ASSIST.run('make it a techno tune'); R.technoTune = names() === 'Drums,Chords' && Math.round(CTRL.bpm) === 130;
+    await song('add some chords'); ai('make it a techno tune', [{ type: 'style', style: 'techno' }]); R.aiTechnoTune = names() === 'Drums,Chords' && Math.round(CTRL.bpm) === 130;
+    await song('add some chords'); ai('make this a garage tune', [{ type: 'style', style: 'ukg' }, { type: 'add_chords', style: 'ukg' }]); R.aiGarage = names() === 'Drums,Chords' && Math.round(CTRL.bpm) === 132;
+    await song('add a bassline'); await ASSIST.run('turn this into a dnb tune'); R.dnbTune = names() === 'Drums,Bassline' && Math.round(CTRL.bpm) === 174;
+    await song('add a bassline', 'add a melody'); await ASSIST.run('make the melody poppier'); R.onePart = names() === 'Drums,Bassline,Melody' && Math.round(CTRL.bpm) === 122;
+    return R; });
+  ok('AI-17 fix 4: "make it a techno tune" after chords goes to 130 with no new Melody (offline and AI); the AI\'s garage style + add_chords for "make this a garage tune" gives 132 and no Chords 2; "turn this into a dnb tune" after a bassline is 174; "make the melody poppier" stays one part at 122',
+    Object.keys(a17e).length === 5 && Object.values(a17e).every(Boolean), JSON.stringify(a17e));
 } catch (e) { ok('test run', false, e.message); }
 ok('no page errors', !errs.length, errs.slice(0, 3).join(' | '));
 await b.close();

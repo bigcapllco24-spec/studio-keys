@@ -424,7 +424,7 @@ function feelFix(list,said){ if(typeof feelSaid!=='function'||!list) return list
   if(hatW&&hasBeat&&!out.some(a=>a.type==='hats'||a.type==='groove'&&typeof a.hats==='string')) out.unshift({type:'hats',pattern:hatW,words:true});
   return out; }
 function onePart(list,depth){
-  const said=String(LAST_TEXT.text||''); if(!said||!list.length) return list;
+  const said=typeof songNoun==='function'?songNoun(String(LAST_TEXT.text||'')):String(LAST_TEXT.text||''); if(!said||!list.length) return list; /* "a techno tune" = the song (AI-17 fix 4) */
   /* praised or protected parts ("the drums are fine, just change the chords") are never touched; the rest of the words is the request */
   const P=protectSaid(said), kept=P.kept, text=P.rest||'', lc=text.toLowerCase(); if(kept.size) BATCH.kept=kept;
   const named=partsSaid(said), whole=SONG_SAID.test(lc), bare=BARE_LEVEL.test(said);
