@@ -431,7 +431,7 @@ function onePart(list,depth){
   /* a genre or artist with no part but the drums named ("make it techno", "a dnb beat", "like Disclosure"): the song's sound, never the focus
      part; its style or vibe and tempo stay, and the AI's new or changed other parts are left out (AI-17 fix 3) */
   const genre=typeof genreSaid==='function'&&!kept.size?genreSaid(text):null;
-  let G=new Set(named); if(!G.size&&P.asked&&P.asked.size) P.asked.forEach(r=>{ if(!kept.has(r)) G.add(r); }); /* "drums acche hai par thode loud hai" */ if(!G.size&&!whole&&!genre&&(BACK_SAID.test(lc)||bare)&&ASSIST.focus&&!kept.has(ASSIST.focus)) G.add(ASSIST.focus);
+  let G=new Set(named); if(!G.size&&!genre&&P.asked&&P.asked.size) P.asked.forEach(r=>{ if(!kept.has(r)) G.add(r); }); /* "drums acche hai par thode loud hai" */ if(!G.size&&!whole&&!genre&&(BACK_SAID.test(lc)||bare)&&ASSIST.focus&&!kept.has(ASSIST.focus)) G.add(ASSIST.focus);
   const added=new Set(list.map(a=>(/^add_(drums|bass|chords|melody)$/.exec(a.type)||[])[1]).filter(r=>r&&!kept.has(r)));
   const swing=typeof swingSaid==='function'&&swingSaid(text)!=null, again=/\b(another|different|one more|new one|again|switch it up|change it up)\b/.test(lc);
   const one=G.size===1?[...G][0]:null, oneT=one&&one!=='voice'?partTrack(one):null, out=[], dropped=[];
