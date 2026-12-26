@@ -509,8 +509,15 @@ const LONE_PAN=/^\s*(?:(?:and|now|ok|okay|then|maybe)\s+)*(?:a (?:bit|little|tou
 function panJustDone(){ const P=typeof ASSIST!=='undefined'&&ASSIST.lastPan; if(!P) return false; const h=ASSIST.history||[]; let i=h.length-1;
   if(h[i]&&h[i].role==='user'&&h[i].content===LAST_TEXT.text) i--; while(i>=0&&h[i].role!=='user') i--; return i>=0&&h[i].content===P.text; }
 function lonePan(t){ if(!LONE_PAN.test(t)) return false; if(/\b(left|cent(?:re|er)|middle|more|further|bit|little|touch|slightly|thoda|zara|to the|towards the|over to the|hard|fully|all the way|side)\b/.test(t)) return true; return panJustDone(); }
-/* "make it softer" right after the bass: the bass (the focus). Song-wide words, transport and arrangement keep their meaning. */
-function focusText(raw){ const f=typeof ASSIST!=='undefined'&&ASSIST.focus, w={drums:'drums',bass:'bass',chords:'chords',melody:'melody'}[f]; if(!w) return raw;
+/* "make it softer" right after the bass: the bass (the focus). Song-wide words, transport and arrangement keep their meaning.
+   A tempo or song length anywhere in the request ("make it 140 and add a clap", "make it 6 minutes") stays the song's: it is set aside while
+   the rest of the words go to the part, then put back (AI-17 fix 1); a decade ("make it 70s") is never the part either */
+function focusText(raw){ raw=String(raw||''); if(!(typeof ASSIST!=='undefined'&&ASSIST.focus)) return raw;
+  if(/\b(?:19)?[2-9]0'?s\b|\b(?:twenties|thirties|forties|fifties|sixties|seventies|eighties|nineties)\b/i.test(raw)) return raw;
+  const m=songClause(raw); if(!m) return focusText0(raw);
+  const MK='qqsongqq', i=m.index, j=i+m[0].length, out=focusText0(raw.slice(0,i)+' '+MK+' '+raw.slice(j));
+  return out.includes(MK)?out.replace(MK,raw.slice(i,j)).replace(/\s+/g,' ').trim():raw; }
+function focusText0(raw){ const f=typeof ASSIST!=='undefined'&&ASSIST.focus, w={drums:'drums',bass:'bass',chords:'chords',melody:'melody'}[f]; if(!w) return raw;
   const t=askText(raw); if((ROLE_WORDS.find(([k,re])=>re.test(t))||[])[0]) return raw;
   /* "make it shorter" / "make them longer" right after a part: that part's notes (QA, 22 Nov fix 2); the song or loop only when it says so */
   if(/\b(song|track|mix|everything|whole|all|master|volume|tempo|bpm|key|major|minor|loop|intro|outro|drop|break|build|section|bars?|faster|slower|swing|bounce|left|right|pan)\b/.test(t)&&!lonePan(t)) return raw;
@@ -623,6 +630,12 @@ function songBrain(raw,t0){
   return null; }
 /* a tempo said without "bpm": "house beat at 120", "a techno groove at 135 with claps", "make it 128" (60-200 only; never "at bar 3",
    "at 50%", "at 8 bars", "swing at 60") */
+/* a tempo or a song length said anywhere in a longer request ("make it 140 and add a clap", "set it to 125 and add a bassline", "128 bpm and louder",
+   "make it 6 minutes", "a 3 minute song"): the song, never the part just made (AI-17 fix 1). Never "make it 8 bars", "an 808", "2 octaves", "70s" */
+const TEMPO_ANY=/\b(?:(?:make|set|put|take|bring|change|move|push|turn|speed|slow) (?:it|the song|the track|the beat|the loop|everything|this|the tempo|the bpm|tempo|bpm)(?: up| down)? (?:to |at |up to |down to |around |about )?|(?:tempo|bpm|speed)(?: up| down)? (?:to |of |at |around |about |is )?)(\d{2,3}(?:\.\d)?)\b(?!\s*(?:%|percent|bars?|beats?|db|hz|k\b|khz|seconds?|secs?|minutes?|mins?|min\b|times|x\b|notes?|swing|th\b|st\b|nd\b|rd\b|octaves?|semitones?|steps?|cents?|ms\b|'?s\b))(?:\s*bpm\b)?|\b(\d{2,3}(?:\.\d)?)\s*bpm\b/g;
+const LENGTH_ANY=/(?:\b(?:make|turn|stretch|cut|extend|set|bring|keep) (?:the (?:whole |full )?(?:song|track|thing)|it|this|everything) (?:to |into |at |up to |down to )?(?:about |around |roughly |like |just )?(?:a |an )?)?\b\d+(?:\.\d+)?(?:\s|-)?(?:min|mins|minutes?)\b(?:\s+(?:long|song|track|version|mix|edit))?/;
+function tempoSaid(t){ t=String(t||'').toLowerCase(); for(const m of t.matchAll(TEMPO_ANY)){ const n=+(m[1]||m[2]); if(n>=60&&n<=200) return m; } return tempoAt(t,null); }
+function songClause(t){ t=String(t||'').toLowerCase(); return tempoSaid(t)||t.match(LENGTH_ANY); }
 function tempoAt(t,genre){ let m=t.match(/\b(?:at|@)\s*(\d{2,3}(?:\.\d)?)\b(?!\s*(?:%|percent|bars?|beats?|db|hz|k\b|khz|seconds?|secs?|minutes?|mins?|times|x\b|notes?|swing|th\b))/);
   if(m&&!/\b(swing|shuffle|bar|bars|volume|reverb|delay|percent)\s+(to |at |of )?(\d{2,3})/.test(t.slice(0,m.index+m[0].length).slice(-24))&&(genre||/\b(beat|beats|drums?|groove|track|song|tune|loop|rhythm|tempo|speed)\b/.test(t))&&+m[1]>=60&&+m[1]<=200) return m;
   m=t.match(/^\s*(?:(?:please|now|ok|okay|can you|could you)\s+)*(?:make|set|put|take|bring) (?:it|the song|the track|everything|this) (?:to |at |up to |down to )?(\d{2,3})\s*(?:please)?\s*$/);
