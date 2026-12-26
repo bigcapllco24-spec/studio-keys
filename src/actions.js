@@ -431,6 +431,11 @@ function onePart(list,depth){
   /* a genre or artist with no part but the drums named ("make it techno", "a dnb beat", "like Disclosure"): the song's sound, never the focus
      part; its style or vibe and tempo stay, and the AI's new or changed other parts are left out (AI-17 fix 3) */
   const genre=typeof genreSaid==='function'&&!kept.size?genreSaid(text):null;
+  /* AI-17 fix 5, the structure of this guard: (A) a song-level clause anywhere in the request ("add a bassline and make it techno", "make it a
+     techno tune and add a bassline", "keep the drums and make it house") lets the song-level actions through: style, vibe, tempo and key
+     (a layout still only when the words ask for one). (B) the guard only removes changes to parts that exist and weren't named: a new part
+     the song doesn't have yet is never removed, and on an empty song nothing is. (C) the reply says only what ran (honestReply, tempo check) */
+  const songG=genre||(kept.size&&typeof genreSaid==='function'?genreSaid(text):null)||(typeof songAsked==='function'?(songAsked(text)||{}).genre:null)||null, empty=!PROJ.tracks.length;
   let G=new Set(named); if(!G.size&&!genre&&P.asked&&P.asked.size) P.asked.forEach(r=>{ if(!kept.has(r)) G.add(r); }); /* "drums acche hai par thode loud hai" */ if(!G.size&&!whole&&!genre&&(BACK_SAID.test(lc)||bare)&&ASSIST.focus&&!kept.has(ASSIST.focus)) G.add(ASSIST.focus);
   const added=new Set(list.map(a=>(/^add_(drums|bass|chords|melody)$/.exec(a.type)||[])[1]).filter(r=>r&&!kept.has(r)));
   const swing=typeof swingSaid==='function'&&swingSaid(text)!=null, again=/\b(another|different|one more|new one|again|switch it up|change it up)\b/.test(lc);
@@ -459,9 +464,10 @@ function onePart(list,depth){
   for(let a of list){
     /* the drum change the words themselves ask for ("half time", "faster hats") is never dropped as "a part not named" */
     if(a.words){ out.push(a); continue; }
+    if(empty&&!asked){ out.push(a); continue; } /* nothing to protect yet: every part the AI built stays ("make me a techno tune") */
     if(kept.size){ const r0=actRole(a);
       if(r0&&kept.has(r0)&&a.type!=='transport'){ dropped.push(a); continue; }
-      if(/^(vibe|style|new_project|arrange)$/.test(a.type)&&!whole){ dropped.push(a); continue; }
+      if(/^(vibe|style|new_project|arrange)$/.test(a.type)&&!whole&&!(songG&&/^(vibe|style)$/.test(a.type))){ dropped.push(a); continue; }
       /* "turn everything down except the drums": every other part moves */
       if(a.type==='mix'&&SONG_TRACK.test(String(a.track||''))&&!G.size&&(a.db!=null||a.change!=null)&&a.volume==null){ const L=PROJ.tracks.filter(t=>!kept.has(t.role)&&t.vol>0); L.forEach(t=>out.push(Object.assign({},a,{track:t.id})));
         const db=a.db!=null?+a.db:+a.change>0?3:-3; if(L.length) BATCH.sayInstead=`Turned every part but ${[...kept].map(r=>'the '+(ROLE_TXT[r]||r)).join(' and ')} ${db>0?'up':'down'} ${dbTxt(Math.abs(db))} dB, same notes.`; continue; } }
@@ -474,7 +480,7 @@ function onePart(list,depth){
     /* a layout, vibe or new song riding along with a one-part comment ("the bass is too loud" + arrange full, "new drums" + vibe trap,
        which changed the song's progression but not its chords): only when the words ask for it (QA, 22 Nov fix 2) */
     if(G.size&&!whole&&/^(vibe|style|new_project|arrange)$/.test(a.type)){ const asks=a.type==='arrange'?/\b(full (?:track|song)|arrange\w*|structure|intro|outro|verse|chorus|drops?|break(?:down)?|build ?up|sections?|song|club|extended|dj)\b|\b\d+(?:\.\d+)?(?:\s|-)?(?:min|mins|minutes?)\b/.test(lc)
-        :!!genre&&a.type!=='new_project'||/\b(vibe|genre|style|new song|new project|start over|from scratch)\b/.test(lc)||!PROJ.tracks.some(t=>t.kind==='notes'&&!G.has(t.role));
+        :!!songG&&a.type!=='new_project'||/\b(vibe|genre|style|new song|new project|start over|from scratch)\b/.test(lc)||!PROJ.tracks.some(t=>t.kind==='notes'&&!G.has(t.role));
       if(!asks){ dropped.push(a); continue; } }
     /* "play the bass an octave lower" sent as a volume move: an octave is a transpose (the offline brain's, below) */
     if(/\boctaves?\b/.test(lc)&&(a.type==='mix'||a.type==='track_fx')&&!list.some(b=>b.type==='transpose')){ dropped.push(a); continue; }
@@ -482,18 +488,19 @@ function onePart(list,depth){
     /* a level comment ("make the bass softer") never brings new notes along with the fader move */
     if(levelOnly&&(a.type==='vary'||a.type==='notes')){ dropped.push(a); continue; }
     if(asked&&(PART_ACTS.has(a.type)||/^(key|tempo|bars|vibe|style|mix|track_fx|fx)$/.test(a.type))){ dropped.push(a); continue; }
-    if(genre&&PART_ACTS.has(a.type)&&actRole(a)&&actRole(a)!=='drums'){ dropped.push(a); continue; }
+    if(genre&&PART_ACTS.has(a.type)&&actRole(a)&&actRole(a)!=='drums'&&partTrack(actRole(a))){ dropped.push(a); continue; } /* a part the song has; a new one stays (B) */
     if(!G.size||!PART_ACTS.has(a.type)){ out.push(a); continue; }
     const r=actRole(a);
     /* exact notes sent for "make the melody simpler": the part's own notes get simpler (and a sung part is never rewritten) */
     if(a.type==='notes'&&r&&G.has(r)&&a.mode!=='add'&&reshapeSaid(lc)){ const T=findTrack(a.track)||partTrack(r); if(T){ out.push({type:'reshape',track:T.id,do:reshapeSaid(lc)}); continue; } }
     /* a new part rides along only when the words name it, say add, or the song doesn't have it yet (QA, 22 Nov: "new chords" + add_melody gave Melody 2) */
+    if(songG&&!genre&&r==='drums'&&!kept.has('drums')){ out.push(a); continue; } /* "add a bassline and make it techno": the beat in techno too, as for "make it techno" */
     if(!r||G.has(r)||(added.has(r)&&/^add_/.test(a.type)&&(named.has(r)||ADD_SAID.test(lc)||!partTrack(r)))){ out.push(inPlace(a,text,named)); continue; }
     if(a.type==='groove'&&swing&&Object.keys(a).every(k=>/^(type|track|swing)$/.test(k))){ out.push(a); continue; } /* "more swing on the chords": the swing lives in the drums */
     dropped.push(a); }
   /* a key, tempo or loop length the words don't ask for never comes along with a one-part comment ("make the chords happier" is not a key change;
      "make the bass a bit faster" is the bass, not the tempo) */
-  if(G.size||kept.size) for(let i=out.length-1;i>=0;i--){ const ty=out[i].type; if(ty==='key'&&!/\bkey\b|\b[a-g](?:#|b| sharp| flat)? ?(major|minor)\b/.test(lc)||ty==='tempo'&&!out[i].words&&!genre&&!(/\b(bpm|tempo|speed)\b/.test(lc)||typeof tempoSaid==='function'&&tempoSaid(lc)||/\b(faster|slower)\b/.test(lc)&&!named.size)||ty==='bars'&&!/\bbars?\b|\bloop\b/.test(lc)) dropped.push(...out.splice(i,1)); }
+  if((G.size||kept.size)&&!empty) for(let i=out.length-1;i>=0;i--){ const ty=out[i].type; if(ty==='key'&&!songG&&!/\bkey\b|\b[a-g](?:#|b| sharp| flat)? ?(major|minor)\b/.test(lc)||ty==='tempo'&&!out[i].words&&!songG&&!(/\b(bpm|tempo|speed)\b/.test(lc)||typeof tempoSaid==='function'&&tempoSaid(lc)||/\b(faster|slower)\b/.test(lc)&&!named.size)||ty==='bars'&&!/\bbars?\b|\bloop\b/.test(lc)) dropped.push(...out.splice(i,1)); }
   /* "add a bassline and give me another one": the AI's vary of the drums becomes another bassline */
   const addedOk=new Set(out.map(a=>(/^add_(drums|bass|chords|melody)$/.exec(a.type)||[])[1]).filter(Boolean)), tgt=addedOk.size===1?[...addedOk][0]:G.size===1?[...G][0]:null;
   if(dropped.length&&tgt&&tgt!=='voice'&&!kept.has(tgt)&&!out.some(a=>PART_ACTS.has(a.type)&&actRole(a)===tgt)){ const T=partTrack(tgt), sh=reshapeSaid(lc);
@@ -525,10 +532,12 @@ function honestReply(reply){ reply=String(reply||''); const G=BATCH.guardActs||[
   const claimRe=typeof PROJ==='undefined'?[]:[...new Set(PROJ.tracks.filter(t=>t.kind==='notes').map(t=>t.role))].filter(r=>r&&!touched0.has(r)).map(r=>(PART_SAID.find(x=>x[0]===r)||[])[1]).filter(Boolean)
     .map(re=>new RegExp('\\b(?:made|make|changed|change|turned|turn|added|add|swapped|swap|switched|switch|replaced|replace|refreshed|rewrote|regenerated|redid|put|moved|gave|new|fresh|another|different|louder|quieter|softer|simpler|busier|darker|brighter)\\s+(?:(?:the|your|a|an|some|up|down|my)\\s+){0,2}(?:\\w+\\s+)?'+re.source.replace(/^\\b/,'')));
   const claim=claimRe.length&&(reply.match(/[^.!?]+[.!?]*/g)||[]).some(x=>!REPLY_ASKS.test(x.trim())&&!/\b(kept|keep|keeping|left|leaving|stays?|unchanged|untouched)\b/i.test(x)&&claimRe.some(re=>re.test(' '+x.toLowerCase()+' ')));
-  if(!reply||!G.length&&!BATCH.redirected&&!wrongSong&&!keptR.length&&!claim) return reply;
+  /* (C, AI-17 fix 5) a tempo or genre the reply claims that the song doesn't have after the run ("Chords, and dnb at 174." at 122) */
+  const lie=factLie(), lies=lie&&(reply.match(/[^.!?]+[.!?]*/g)||[]).some(x=>!REPLY_ASKS.test(x.trim())&&lie.test(' '+x.toLowerCase()+' '));
+  if(!reply||!G.length&&!BATCH.redirected&&!wrongSong&&!keptR.length&&!claim&&!lies) return reply;
   const touched=new Set(BATCH.touched||[]), roles=new Set(G.map(actRole).concat(keptR).filter(r=>r&&!touched.has(r))), types=new Set(G.map(a=>a.type));
   const bad=[...roles].map(r=>(PART_SAID.find(x=>x[0]===r)||[])[1]).filter(Boolean);
-  if(wrongSong) bad.push(SONG_CLAIM); if(claim) bad.push(...claimRe);
+  if(wrongSong) bad.push(SONG_CLAIM); if(claim) bad.push(...claimRe); if(lie) bad.push(lie);
   if(BATCH.redirected||G.some(a=>/^(mix|track_fx|fx)$/.test(a.type)&&SONG_TRACK.test(String(a.track||'all')))) bad.push(/\b(whole song|whole track|everything|every part|all (?:the )?parts|the (?:whole )?mix|overall|master)\b/);
   if(types.has('arrange')) bad.push(/\b(full (?:track|song)|arrange\w*|sections?|intro|outro|drops?|structure|\d+ bars|break)\b/);
   if(types.has('vibe')||types.has('style')||types.has('new_project')) bad.push(/\b(vibe|style|genre|tempo|bpm|new song|trap|house|drill|lo-?fi|techno|afro\w*|r&b|pop)\b/);
@@ -540,6 +549,17 @@ function honestReply(reply){ reply=String(reply||''); const G=BATCH.guardActs||[
   /* a sentence that says a part was kept is fine, unless another clause in it claims a change that didn't happen
      ("Here is a new bassline and a fresh melody, drums kept as they are." when the bassline was kept, QA 22 Nov fix 3) */
   return S.filter(x=>REPLY_ASKS.test(x.trim())||(keep.test(x)&&!/\b(whole song|everything)\b/i.test(x)?!x.split(/[,;:]|\s(?:but|while|whereas)\s/).some(c=>!keep.test(c)&&isBad(c)):!isBad(x))).join('').trim(); }
+/* a test for sentences that claim a tempo the song isn't at ("at 174", "174 BPM"; not "cut at 150 Hz") or a style the AI sent that didn't
+   happen ("techno" when the style stayed melodic house). null when there's nothing to check (AI-17 fix 5) */
+function factLie(){ if(typeof CTRL==='undefined'||typeof PROJ==='undefined') return null; const bpm=+CTRL.bpm;
+  const sent=(BATCH.aiActs||[]).filter(a=>/^(style|vibe)$/.test(a&&a.type)), lost=sent.filter(a=>{ const s=pickStyle(a.style||a.value)||((typeof findArtist==='function'&&findArtist(a.ref||a.artist||a.like||a.style))||{}).style; return s&&s!==PROJ.style; });
+  const styleRe=lost.length&&typeof STYLE_WORDS!=='undefined'?lost.map(a=>{ const s=pickStyle(a.style||a.value)||((findArtist(a.ref||a.artist||a.like||a.style))||{}).style; return (STYLE_WORDS.find(x=>x[0]===s)||[])[1]; }).filter(Boolean):[];
+  const bpmLie=x=>{ for(const m of x.matchAll(/\b(\d{2,3}(?:\.\d)?)\s*bpm\b|\b(?:at|to|@)\s*(\d{2,3}(?:\.\d)?)\b(?!\s*(?:%|percent|db|hz|khz|k\b|ms|bars?|beats?|cents?|semitones?))/g)){ const n=+(m[1]||m[2]);
+      if(n>=60&&n<=200&&Math.abs(n-bpm)>0.6&&(m[1]||!/\b(cut|low|high|filter|eq|pass|shelf|hz|reverb|delay|volume|level|fader|velocity|bar|beat \d)\b/.test(x))) return true; } return false; };
+  /* "Techno drums on Deep Techno Kit." is about the drums, which did change */
+  const styleLie=x=>{ const y=x.replace(/\b[\w&-]+(?: [\w&-]+)?\s+(?:drums?|beat|kit|bass ?line|bass|chords?|melody|lead|groove)\b/g,' '); return styleRe.some(re=>re.test(y)); };
+  if(!(BATCH.aiActs||[]).length) return null;
+  return {test:x=>bpmLie(x)||styleLie(x)}; }
 /* the real changes in a few spoken words, for when every sentence of the AI's reply was wrong: "New melody.", "Bassline down 3 dB." */
 function shortDone(done){ const out=(done||[]).map(d=>{ d=String(d).replace(/\s*\([^)]*\)/g,''); let m;
     if((m=/^New (\w+):.*?(follows)?/.exec(d))) return 'New '+m[1]+(/\bfollows\b/.test(d)?', and the bassline follows them':'');
@@ -770,7 +790,11 @@ const ACT={
   tempo(a){ const b=+a.bpm||+a.value; if(!b) return; setTempo(b); BATCH.tempo=true; return `Tempo ${CTRL.bpm} BPM`; },
   bars(a){ setBars(+a.bars||+a.value||4); return `${PROJ.bars} bars`; },
   key(a){ const k=parseKey(a.key||a.value); if(!k) return; setKey(k); BATCH.key=true; return `Key ${keyName(k)}`; },
-  style(a){ const s=pickStyle(a.style||a.value)||(findArtist(a.style||a.value)||{}).style; if(!s) return; PROJ.style=s; if(a.keepTempo!==true && !a.bpm) setTempo(STYLES[s].bpm); return `${STYLES[s].name} style`; },
+  style(a){ const s=pickStyle(a.style||a.value)||(findArtist(a.style||a.value)||{}).style; if(!s) return; PROJ.style=s;
+    /* a new genre ends the old artist reference, so the next part ("…and add a bassline", or next turn) is made in the new genre, not back
+       in the artist's (AI-17 fix 5: "make it techno" then "add a bassline" went back to melodic house) */
+    if(PROJ.ref&&!findArtist(a.style||a.value)){ const R=findArtist(PROJ.ref); if(R&&R.style!==s) PROJ.ref=null; }
+    if(a.keepTempo!==true && !a.bpm) setTempo(STYLES[s].bpm); return `${STYLES[s].name} style`; },
   drum_pattern(a){ const rows=a.rows||a.pattern||{}; const spec={};
     for(const [name,str] of Object.entries(rows)){ const n=DRUM_WORD[String(name).toLowerCase()]||parsePitch(name)||(+name||null); if(n&&typeof str==='string') spec[n]=str.replace(/[^xo.|X-]/g,'').replace(/X/g,'x').replace(/-/g,'.'); }
     if(!Object.keys(spec).length) return; const s=pickStyle(a.style)||PROJ.style||'house', kit=resolveInst(a.kit,'drums')||(findTrack('drums')||{}).inst||STYLES[s].kit;
@@ -1294,7 +1318,7 @@ function runActions(list){
   const done=[], songDone=[], kinds=[]; let changed=false; BATCH={startBpm:CTRL.bpm,notes:[]}; if(typeof undoBoundary==='function') undoBoundary(); const last0=typeof UNDO!=='undefined'?UNDO.last:null;
   /* done.segs[i]: which half of a two-part sentence each result came from (offline "mute the drums and solo the bass") */
   done.segs=[]; const u0=typeof UNDO!=='undefined'?(UNDO.pushes||0):-1;
-  const raw=(list||[]).map(normAction).filter(a=>a&&ACT[a.type]); let acts=orderActions(onePart(raw)); const before=songSnapshot();
+  const raw=(list||[]).map(normAction).filter(a=>a&&ACT[a.type]); BATCH.aiActs=raw; let acts=orderActions(onePart(raw)); const before=songSnapshot();
   /* the beat half of the request is refused (drums the user played or edited are kept): its style, vibe and tempo never come along, so
      "new techno drums" over a played take keeps the tempo and the reply never says a beat was made (AI-17 fix 3) */
   { const ad=acts.find(a=>a.type==='add_drums'); if(ad){ const pl=drumsPlan(ad); if(pl&&pl.kind==='keep'){ const off=acts.filter(a=>/^(style|vibe|tempo)$/.test(a.type)); if(off.length){ acts=acts.filter(a=>!off.includes(a)); BATCH.guardActs=(BATCH.guardActs||[]).concat(off); } } } }

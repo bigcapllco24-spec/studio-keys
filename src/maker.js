@@ -517,6 +517,15 @@ function lonePan(t){ if(!LONE_PAN.test(t)) return false; if(/\b(left|cent(?:re|e
 function genreSaid(raw){ const t=askText(raw); if(ROLE_WORDS.some(([k,re])=>k!=='drums'&&re.test(t))) return null;
   const A=artistIn(t); if(A) return {artist:A.name};
   const S=STYLE_WORDS.find(([k,re])=>re.test(t)); return S?{style:S[0]}:null; }
+/* the song-level half of a request, read clause by clause (AI-17 fix 5): "add a bassline and make it techno", "make it a techno track and add
+   a bassline", "add some chords then turn it into dnb" ask for the song's style and tempo next to the part. A clause naming a part other than
+   the drums ("add a techno bassline", "make the chords house") stays about that part, and so does one with no verb of its own ("add a
+   bassline and some techno chords"). Returns {genre} for the first song-level genre or artist clause, else null. */
+function songAsked(raw){ raw=String(raw||''); if(!raw.trim()) return null;
+  const bits=raw.split(ASK_SEP).filter((x,i)=>i%2===0&&x.trim()); if(bits.length<2) return null;
+  for(const seg of bits){ const t=askText(seg).trim().replace(ASK_FILL,''); if(!/^(make|turn|change|switch|convert|transform|flip|go|let'?s|lets|i want|we want|i need|can we|could we|it|it'?s|this|that|now|put|set|give it|keep it|bana|style|vibe|genre|in the style)\b|\b(bana do|banao|kar do|karo)\s*$/.test(t)) continue;
+    const g=genreSaid(seg); if(g) return {genre:g}; }
+  return null; }
 /* "make it a techno tune", "turn this into a dnb tune", "a proper house banger", "make it a disclosure type tune", "a tune like Bodzin": the
    whole song in that genre, never a new melody ("tune" is otherwise a melody word). The noun becomes "track", which reads as the song
    everywhere (the offline brain, the one-part guard, genreSaid), so the AI's style action and its tempo stay (AI-17 fix 4). "add a techno
@@ -525,7 +534,10 @@ const SONG_NOUN=/\b(tunes?|bangers?|anthems?|records?)\b/gi, GENRE_FILL=/^(type|
 function genreRun(ws){ for(let k=Math.min(4,ws.length);k>=1;k--){ const s=ws.slice(0,k).join(' '); if(STYLE_WORDS.some(([g,re])=>new RegExp('^(?:'+re.source+')$').test(s))) return true; const A=artistIn(s); if(A&&A.names.some(n=>normName(n)===normName(s))) return true; } return false; }
 function songNoun(raw){ raw=String(raw||''); if(!SONG_NOUN.test(raw)) return raw; SONG_NOUN.lastIndex=0;
   return raw.replace(SONG_NOUN,(m,w,i)=>{ const pre=askText(raw.slice(0,i)).replace(/[^a-z0-9 ]+/g,' ').trim().split(/\s+/).filter(Boolean), post=askText(raw.slice(i+m.length)).replace(/[^a-z0-9 ]+/g,' ').trim().split(/\s+/).filter(Boolean);
-    const cl=pre.slice(Math.max(0,pre.length-7)).join(' ');
+    /* only the words of its own clause: "add a bassline and make it a techno tune" is the song (AI-17 fix 5); a clause with no verb of its
+       own ("add a bassline and a techno tune") still reads with the one before it */
+    const own=raw.slice(0,i).split(ASK_SEP).pop(), ownT=askText(own).replace(/[^a-z0-9 ]+/g,' ').trim().replace(ASK_FILL,''), split=own.length<i&&/^(make|turn|change|switch|convert|transform|flip|go|let'?s|lets|i want|we want|i need|can we|could we|it|this|that|now|give it|keep it)\b/.test(ownT);
+    const cl=(split?ownT.split(/\s+/):pre).slice(-7).join(' ');
     if(/\b(add|layer|sing|hum|whistle|play|record|put|write|another|second)\b/.test(cl)) return m; /* "add a techno tune on top": a melody */
     let b=pre.length; while(b>0&&GENRE_FILL.test(pre[b-1])) b--; let before=false; for(let k=1;k<=4&&b-k>=0;k++) if(genreRun(pre.slice(b-k,b))){ before=true; break; }
     let a=0; while(a<post.length&&a<5&&GENRE_LINK.test(post[a])) a++; const after=post.slice(0,a).some(x=>/^(like|la|style|similar|sounding|sounds|by)$/.test(x))&&genreRun(post.slice(a));
@@ -595,7 +607,7 @@ function songBrain(raw,t0){
   if((m=t.match(new RegExp(`\\b(?:play|start|go|jump|skip)(?: it)? (?:from|at|to) (?:the )?${ORD}(${SEC})s?(?: (\\d))?\\b`)))) return needArr({actions:[{type:'transport',do:'play',from:ref(m.slice(1))}]});
   /* the whole layout */
   const mins=t.match(/\b(?:make|turn|stretch|cut) (?:the (?:whole )?(?:song|track)|it|this) (?:to |into )?(?:about |around |roughly )?(\d+(?:\.\d+)?) ?(?:min|mins|minutes?)\b|\b(\d+(?:\.\d+)?) ?minutes? (?:long|song|track|version)\b/);
-  const fullW=/\b(full|whole|complete|proper|club|extended|dj|entire) (track|song|version|mix|edit|arrangement)\b|\barrange (it|this|the song|my song|the track|everything)\b|\b(make|turn|arrange) (it|this|the loop|that) (into |as )?(a |an |the )?(?:(?:short|shorter|quick|small|mini|little|tiny|reel|full|proper|whole) )?(song|track|full song|version|reel)\b|\b(short|quick|mini|reel) (song|track|arrangement|layout)\b|\b(chhota|chota|chhoti|choti) (song|gaana|gana|track)\b|\b(club|extended|dj|short) (version|mix|edit)\b|\bsong (bana|banao|bana do)\b|\bpoora gaana\b/.test(t);
+  const fullW=/\b(full|whole|complete|proper|club|extended|dj|entire) (track|song|version|mix|edit|arrangement)\b|\barrange (it|this|the song|my song|the track|everything)\b|\b(make|turn|arrange) (it|this|the loop|that) (into |as )?(a |an |the )?(?:(?:short|shorter|quick|small|mini|little|tiny|reel|full|proper|whole) )?(song|track(?! (?:that )?(?:like|sounds? like|sounding|in the style|similar|kinda|a la)\b)|full song|version|reel)\b|\b(short|quick|mini|reel) (song|track|arrangement|layout)\b|\b(chhota|chota|chhoti|choti) (song|gaana|gana|track)\b|\b(club|extended|dj|short) (version|mix|edit)\b|\bsong (bana|banao|bana do)\b|\bpoora gaana\b/.test(t);
   if(mins&&!/\b(mp3|download|export|bounce)\b/.test(t)) return PROJ.tracks.length?{actions:[{type:'arrange',minutes:+(mins[1]||mins[2]),template:'full'},{type:'transport',do:'play'}]}:null;
   if(fullW){ const tpl=CLUB_WORDS.test(t)?'club':SHORT_WORDS.test(t)&&!/\b(full|whole|complete)\b/.test(t)?'short':'full', ar={type:'arrange',template:tpl,ref:artist?artist.name:undefined};
     if(!PROJ.tracks.length) return artist?{actions:[{type:'vibe',ref:artist.name},{type:'add_drums',ref:artist.name},ar,{type:'transport',do:'play'}]}:{actions:[],reply:'There’s nothing to arrange yet. Start with a beat: say “make a house beat” or name an artist.'};
