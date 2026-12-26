@@ -756,6 +756,25 @@ try {
     ASSIST.say = o; return R; });
   ok('AI-17 fix 1: after a flute melody "make it 140 and add a clap" sets 140 BPM and "make it 6 minutes" arranges (no new track), the AI\'s tempo + arrange and {arrange club} both land, "make it 70s" adds nothing; a mouse edit on the drums makes "another one" new drums (chords kept); "hats none" on edited drums never says Keys\' hats are yours',
     Object.keys(a17b).length === 7 && Object.values(a17b).every(Boolean), JSON.stringify(a17b));
+  // AI-17 fix 2 (QA 26 Dec): groove words on drums you edited never add a second Drums track (offline and the AI's add_drums); Keys' untouched
+  // drums still get a new take on the same track; only "add another drum track" adds one; the own-chords decline names a phrase that works
+  const a17c = await E(async () => { const R = {}, say = [], o = ASSIST.say; ASSIST.say = function (m, op) { say.push(m); return o.call(this, m, op); };
+    const ai = (text, acts) => { ASSIST.engine = 'llama'; LAST_TEXT.text = text; BATCH.notes = []; let done = []; try { done = runActions(acts); } finally { ASSIST.engine = null; LAST_TEXT.text = ''; } return done.join(' | '); };
+    const nd = () => PROJ.tracks.filter(t => t.role === 'drums').length;
+    const edited = async () => { await newSong('Smoke AI-17c'); ASSIST.engine = null; ASSIST.voice = false; ASSIST.focus = null; for (const w of ['drums like ben bohmer', 'add a bassline', 'add some chords']) await ASSIST.run(w);
+      const d = PROJ.tracks.find(t => t.role === 'drums'); openEditor(d.id); const s = [1, 3, 5, 7].find(k => !d.events.some(e => e.n === 39 && Math.round(e.b * 4) === k)); paintStep(d, 39, s, { on: true }); edChanged(); closeEditor(); return { d, s }; };
+    let { d, s } = await edited(); await ASSIST.run('make it groovier'); R.groovier = nd() === 1 && PROJ.tracks.find(t => t.role === 'drums') === d && d.events.some(e => e.n === 39 && Math.abs(e.b * 4 - s) < 0.5) && !d.gen;
+    ({ d } = await edited()); const n0 = d.events.length; await ASSIST.run('make the drums funkier'); R.funkier = nd() === 1 && d.events.length === n0;
+    ({ d } = await edited()); ai('make it groovier', [{ type: 'add_drums', ref: 'Ben Böhmer' }]); R.aiGroovier = nd() === 1 && !d.gen;
+    await newSong('Smoke AI-17c keys'); ASSIST.focus = null; await ASSIST.run('drums like ben bohmer'); const k = PROJ.tracks.find(t => t.role === 'drums'), k0 = JSON.stringify(k.events);
+    await ASSIST.run('make the drums groovier'); R.untouched = nd() === 1 && PROJ.tracks.find(t => t.role === 'drums') === k && JSON.stringify(k.events) !== k0;
+    await ASSIST.run('add another drum track'); R.layer = nd() === 2;
+    await newSong('Smoke AI-17c chords'); ASSIST.focus = null; await ASSIST.run('drums like ben bohmer'); await ASSIST.run('add some chords'); PROJ.tracks.find(t => t.role === 'chords').gen = false;
+    say.length = 0; await ASSIST.run('new chords'); const m = say.join(' '); const n1 = PROJ.tracks.length, ph = (m.match(/Say “([^”]+)”/) || [])[1];
+    if (ph) await ASSIST.run(ph); R.chordsSay = !/add a new chords/.test(m) && !!ph && PROJ.tracks.length === n1 + 1;
+    ASSIST.say = o; return R; });
+  ok('AI-17 fix 2: after a mouse edit on the drums "make it groovier" / "make the drums funkier" / the AI\'s add_drums keep one Drums track with your hit; untouched drums get a new take on the same track; "add another drum track" adds one; the own-chords decline names a phrase that adds chords',
+    Object.keys(a17c).length === 6 && Object.values(a17c).every(Boolean), JSON.stringify(a17c));
 } catch (e) { ok('test run', false, e.message); }
 ok('no page errors', !errs.length, errs.slice(0, 3).join(' | '));
 await b.close();
