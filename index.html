@@ -6429,10 +6429,12 @@ const ACT={
     return artist?`Vibe: ${artist.name}, ${artist.desc} (${CTRL.bpm} BPM, ${keyName(projectKey())})`:`Vibe: ${STYLES[s].name}, ${CTRL.bpm} BPM`; },
   add_drums(a){ const gd=drumsGuard(a); if(gd&&typeof gd==='object') return gd.r; const beside=gd==='beside', layer=gd==='layer'||beside, anew=gd==='anew', ln=layer?drumLayerName():0;
     const {s,artist}=resolveVibe(a); adoptVibe(s,artist,a,true);
-    const base=grooveRecipe(s,artist), rec=grooveRecipe(s,artist,grooveOver(a,base.swing,base)), seed=+a.seed||newSeed();
+    const base=grooveRecipe(s,artist), rec=grooveRecipe(s,artist,grooveOver(a,base.swing,base)); let seed=+a.seed||newSeed();
     if(rec.feel!=='half'||/^(halftime|trap|drill)$/.test(rec.kick)) delete rec.feel; /* dubstep, trap and drill are half time already */
     const kit=resolveInst(a.kit||a.instrument,'drums')||(artist&&artist.sounds.kit)||STYLES[s].kit, I=loadI(kit);
-    const g=makeGroove(rec,L_(),seed); if(BATCH.swing!=null) BATCH.swingShown=true;
+    let g=makeGroove(rec,L_(),seed); if(BATCH.swing!=null) BATCH.swingShown=true;
+    /* new drums in place of the old ones always sound different: a seed that lands on the very same hits is passed over (about 1 in 14 did) */
+    { const old=!layer&&!a.seed?partTrack('drums'):null, sg=E=>(E||[]).map(e=>(+e.b).toFixed(3)+':'+e.n+':'+(+e.d).toFixed(3)).join(' '); if(old){ const o=sg(old.events); for(let k=0;k<8&&sg(g.events)===o;k++){ seed=newSeed(); g=makeGroove(rec,L_(),seed); } } }
     addTrack({role:'drums',inst:kit,zone:'pads',gen:true,name:layer?`Drums ${ln}`:'Drums',events:g.events,recipe:rec,seed,style:s,ref:artist?artist.name:undefined,desc:g.desc},layer?{}:{replaceRole:'drums'});
     if(beside) songNote('Your played drums stay; mute them to hear only mine.',/\b(played|your) drums\b[^.]*\b(stay|kept|keep)\b|\bmute them\b/i);
     const head=beside?`Drums ${ln}, next to your played drums: `:layer?`${({2:'A second',3:'A third',4:'A fourth'})[ln]||'Another'} drum track (Drums ${ln}): `:'';
