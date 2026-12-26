@@ -6378,15 +6378,16 @@ const ACT={
     /* a key the user names is theirs: a sung take never moves it (UX-14, PROJ.keyBy) */
     if(mine){ setKey(parseKey(a.key)); PROJ.keyBy='you'; } else if(k&&!PROJ.key) setKey(k); ensureProg(true);
     return artist?`Vibe: ${artist.name}, ${artist.desc} (${CTRL.bpm} BPM, ${keyName(projectKey())})`:`Vibe: ${STYLES[s].name}, ${CTRL.bpm} BPM`; },
-  add_drums(a){ const gd=drumsGuard(a); if(gd&&typeof gd==='object') return gd.r; const layer=gd==='layer', anew=gd==='anew';
+  add_drums(a){ const gd=drumsGuard(a); if(gd&&typeof gd==='object') return gd.r; const beside=gd==='beside', layer=gd==='layer'||beside, anew=gd==='anew', ln=layer?drumLayerName():0;
     const {s,artist}=resolveVibe(a); adoptVibe(s,artist,a,true);
     const base=grooveRecipe(s,artist), rec=grooveRecipe(s,artist,grooveOver(a,base.swing,base)), seed=+a.seed||newSeed();
     if(rec.feel!=='half'||/^(halftime|trap|drill)$/.test(rec.kick)) delete rec.feel; /* dubstep, trap and drill are half time already */
     const kit=resolveInst(a.kit||a.instrument,'drums')||(artist&&artist.sounds.kit)||STYLES[s].kit, I=loadI(kit);
     const g=makeGroove(rec,L_(),seed); if(BATCH.swing!=null) BATCH.swingShown=true;
-    const nd=PROJ.tracks.filter(x=>x.role==='drums'&&x.kind==='notes').length;
-    addTrack({role:'drums',inst:kit,zone:'pads',gen:true,name:layer?`Drums ${nd+1}`:'Drums',events:g.events,recipe:rec,seed,style:s,ref:artist?artist.name:undefined,desc:g.desc},layer?{}:{replaceRole:'drums'});
-    return `${layer?'A second drum track: ':''}${artist?artist.name+'-style':STYLES[s].name} drums on ${I.name}: ${g.desc}${anew?' (a fresh groove in place of your edited one; Undo brings yours back)':''}`; },
+    addTrack({role:'drums',inst:kit,zone:'pads',gen:true,name:layer?`Drums ${ln}`:'Drums',events:g.events,recipe:rec,seed,style:s,ref:artist?artist.name:undefined,desc:g.desc},layer?{}:{replaceRole:'drums'});
+    if(beside) songNote('Your played drums stay; mute them to hear only mine.',/\b(played|your) drums\b[^.]*\b(stay|kept|keep)\b|\bmute them\b/i);
+    const head=beside?`Drums ${ln}, next to your played drums: `:layer?`${({2:'A second',3:'A third',4:'A fourth'})[ln]||'Another'} drum track (Drums ${ln}): `:'';
+    return `${head}${artist?artist.name+'-style':STYLES[s].name} drums on ${I.name}: ${g.desc}${anew?' (a fresh groove in place of your edited one; Undo brings yours back)':''}`; },
   hats(a){ const kind=HAT_KIND[String(a.pattern||a.value||'8th').toLowerCase()]||String(a.pattern||a.value||'8th').toLowerCase();
     let t=findTrack('drums'); if(t&&!t.gen&&!t.recipe) return ownKept(t); /* drums you played or drew yourself are never replaced (AI-17) */
     if(!t||!t.recipe){ return ACT.add_drums(Object.assign({},a,{hats:kind==='faster'?'16th':kind==='slower'?'quarter':kind})); }
@@ -6699,16 +6700,33 @@ const GROOVE_W=/\b(groov(?:y|ier|iest|e)|funk(?:y|ier|iest)|bounc(?:y|ier|iest|e
    drums the user edited or played are never doubled: groove words ("groovier", "funkier", "more bounce") change them through ownGroove
    (a bit more swing re-timing the off-beat hits, or busier on empty steps), a new artist, style or "new drums" replaces them (Undo brings
    them back), anything else keeps them with an honest reply. Returns {r} when it handled the request, 'layer' for a second track, else nothing. */
-function drumsGuard(a){
-  const ds=PROJ.tracks.filter(x=>x.role==='drums'&&x.kind==='notes'); if(!ds.length) return;
+/* "new drums", "replace the drums", "different beat": words that ask for the drums there to go */
+const DRUMS_NEW=/\b(new|different|another|fresh|other|change|replace|redo|swap)\b(?: [\w'-]+){0,2}? (drums?|beat|groove|drum beat|drum pattern)\b|\b(drums?|beat|groove) (again|from scratch)\b/;
+/* what add_drums does with the drums already there (no side effects, so runActions can ask first): 'layer' a second track on request,
+   'beside' for drums the user played (no Keys groove): Keys' beat goes in as "Drums 2" next to the take, which stays (AI-17 fix 3: fix 2
+   refused every beat there), 'keep' for "new / replace drums" on played drums, 'anew' / 'groove' for drums Keys made that were edited */
+function drumsPlan(a){
+  const ds=PROJ.tracks.filter(x=>x.role==='drums'&&x.kind==='notes'); if(!ds.length) return null;
   const said=String(LAST_TEXT.text||'').toLowerCase().replace(/[,.!?]+/g,' ');
-  if(a.layer===true||DRUM_LAYER.test(said)) return 'layer';
-  if(ds.some(x=>x.gen)) return;
-  const t=ds[0]; if(!t.recipe) return {r:ownKept(t)};
+  if(a.layer===true||DRUM_LAYER.test(said)) return {kind:'layer'};
+  if(ds.some(x=>x.gen)) return null;
+  const t=ds.find(x=>x.recipe); if(!t) return DRUMS_NEW.test(said)?{kind:'keep',t:ds[0]}:{kind:'beside',t:ds[0]};
   const art=a.ref&&typeof findArtist==='function'?findArtist(a.ref):null, st=pickStyle(a.style), grooveW=GROOVE_W.test(said);
-  const anew=art&&art.name!==t.ref||st&&st!==t.style&&!grooveW&&!(art&&art.name===t.ref)||/\b(new|different|another|fresh|other|change|replace|redo|swap)\b(?: [\w'-]+){0,2}? (drums?|beat|groove|drum beat|drum pattern)\b|\b(drums?|beat|groove) (again|from scratch)\b/.test(said);
-  if(anew){ t.gen=true; BATCH.editedDrums=true; return 'anew'; }
+  const anew=art&&art.name!==t.ref||st&&st!==t.style&&!grooveW&&!(art&&art.name===t.ref)||DRUMS_NEW.test(said);
+  if(anew) return {kind:'anew',t};
   const g={type:'groove',track:'drums'}; GROOVE_KEEP.forEach(k=>{ if(a[k]!=null) g[k]=a[k]; }); if(a.hats!=null) g.hats=a.hats;
+  /* the AI's {"perc":true} ("add some percussion") is one more percussion layer, as the offline words give (tester low 3) */
+  if(g.perc===true||g.percussion===true){ delete g.percussion; g.perc=clamp((+t.recipe.perc||0)+1,1,3); }
+  const plain=!grooveW&&Object.keys(g).every(k=>/^(type|track)$/.test(k));
+  return {kind:plain?'keep':'groove',t,g,grooveW}; }
+/* the next free "Drums n" name for a drum layer, and how the reply counts it ("A second drum track"); a played take ("Acoustic Kit") is not
+   counted, so the first layer next to it is always "Drums 2" (tester low 1: "Drums 3" with the reply "A second drum track") */
+function drumLayerName(){ const names=new Set(PROJ.tracks.map(t=>t.name)); let n=Math.max(2,PROJ.tracks.filter(t=>t.role==='drums'&&t.kind==='notes'&&/^Drums(?: \d+)?$/.test(t.name)).length+1); while(names.has('Drums '+n)) n++; return n; }
+function drumsGuard(a){
+  const P=drumsPlan(a); if(!P) return; if(P.kind==='layer'||P.kind==='beside') return P.kind;
+  const t=P.t; if(P.kind==='keep') return {r:ownKept(t)};
+  if(P.kind==='anew'){ t.gen=true; BATCH.editedDrums=true; return 'anew'; }
+  const g=P.g, grooveW=P.grooveW;
   if(grooveW&&g.swing==null&&g.energy==null&&g.change==null){ const sw=+t.recipe.swing||0, off=t.events.some(e=>{ const k=swingStep(e,sw); return k&&k.s%2===1; });
     if(off&&sw<0.33) g.swing='a bit more'; else g.change=1; }
   return {r:ownGroove(t,g)}; }
@@ -7029,7 +7047,11 @@ function runActions(list){
   const done=[], songDone=[], kinds=[]; let changed=false; BATCH={startBpm:CTRL.bpm,notes:[]}; if(typeof undoBoundary==='function') undoBoundary(); const last0=typeof UNDO!=='undefined'?UNDO.last:null;
   /* done.segs[i]: which half of a two-part sentence each result came from (offline "mute the drums and solo the bass") */
   done.segs=[]; const u0=typeof UNDO!=='undefined'?(UNDO.pushes||0):-1;
-  const raw=(list||[]).map(normAction).filter(a=>a&&ACT[a.type]), acts=orderActions(onePart(raw)), before=songSnapshot(); BATCH.ran=acts;
+  const raw=(list||[]).map(normAction).filter(a=>a&&ACT[a.type]); let acts=orderActions(onePart(raw)); const before=songSnapshot();
+  /* the beat half of the request is refused (drums the user played or edited are kept): its style, vibe and tempo never come along, so
+     "new techno drums" over a played take keeps the tempo and the reply never says a beat was made (AI-17 fix 3) */
+  { const ad=acts.find(a=>a.type==='add_drums'); if(ad){ const pl=drumsPlan(ad); if(pl&&pl.kind==='keep'){ const off=acts.filter(a=>/^(style|vibe|tempo)$/.test(a.type)); if(off.length){ acts=acts.filter(a=>!off.includes(a)); BATCH.guardActs=(BATCH.guardActs||[]).concat(off); } } } }
+  BATCH.ran=acts;
   /* each part as it is now, so its earlier version can come back later, and so the log knows which parts this request changed (AI-9) */
   const pre=new Map(PROJ.tracks.map(t=>[t.id,{sig:partSig(t),mix:partMix(t),copy:null,t}])), prog0={prog:PROJ.prog?PROJ.prog.slice():PROJ.prog,locked:PROJ.progLocked};
   pre.forEach(x=>{ if(x.t.kind==='notes') x.copy=partCopy(x.t); });
