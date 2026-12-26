@@ -6274,9 +6274,10 @@ function onePart(list,depth){
     const r=actRole(a);
     /* exact notes sent for "make the melody simpler": the part's own notes get simpler (and a sung part is never rewritten) */
     if(a.type==='notes'&&r&&G.has(r)&&a.mode!=='add'&&reshapeSaid(lc)){ const T=findTrack(a.track)||partTrack(r); if(T){ out.push({type:'reshape',track:T.id,do:reshapeSaid(lc)}); continue; } }
-    /* a new part rides along only when the words name it, say add, or the song doesn't have it yet (QA, 22 Nov: "new chords" + add_melody gave Melody 2) */
+    /* a new part rides along only when the words name it, say add, or the song doesn't have it yet (QA, 22 Nov: "new chords" + add_melody gave Melody 2);
+       an add word next to another part ("another bassline" + add_melody) is that part's, so no Melody 2 (AI-17 fix 5) */
     if(songG&&!genre&&r==='drums'&&!kept.has('drums')){ out.push(a); continue; } /* "add a bassline and make it techno": the beat in techno too, as for "make it techno" */
-    if(!r||G.has(r)||(added.has(r)&&/^add_/.test(a.type)&&(named.has(r)||ADD_SAID.test(lc)||!partTrack(r)))){ out.push(inPlace(a,text,named)); continue; }
+    if(!r||G.has(r)||(added.has(r)&&/^add_/.test(a.type)&&(named.has(r)||ADD_SAID.test(lc)&&!named.size||!partTrack(r)))){ out.push(inPlace(a,text,named)); continue; }
     if(a.type==='groove'&&swing&&Object.keys(a).every(k=>/^(type|track|swing)$/.test(k))){ out.push(a); continue; } /* "more swing on the chords": the swing lives in the drums */
     dropped.push(a); }
   /* a key, tempo or loop length the words don't ask for never comes along with a one-part comment ("make the chords happier" is not a key change;
