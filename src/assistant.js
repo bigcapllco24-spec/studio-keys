@@ -88,7 +88,7 @@ async function detectEngine(){
 function showEngine(){ $('#asEngine').innerHTML=ASSIST.engine?`<span class="led on"></span>AI: ${ASSIST.engine==='claude'?'Claude':'Llama 3.3 on Cloudflare'}`:`<span class="led warn"></span>Basic mode (AI works on the live site)`; }
 async function handleRequest(text){
   text=String(text||'').trim(); if(!text) return; ensureAudio();
-  addBubble('me',text); ASSIST.history.push({role:'user',content:text}); LAST_TEXT.text=text;
+  addBubble('me',text); ASSIST.history.push({role:'user',content:text}); LAST_TEXT.text=typeof songNoun==='function'?songNoun(text):text; /* the guards read "a techno tune" as the song (AI-17 fix 4); the AI gets the words as said */
   /* "stop listening", "turn off the mic": the assistant and microphone, never the song's transport (QA, 21 Nov) */
   if(MIC_OFF.test(text.replace(new RegExp('^\\s*(?:(?:hey|hi|ok|okay)\\s+)?'+ASSIST.name.replace(/[^a-z0-9 ]/gi,'')+'\\b[\\s,:!.-]*','i'),''))){ const was=ASSIST.listening||MIC.on; if(ASSIST.listening) stopListening(); if(MIC.on&&LOOP.state!=='take'&&LOOP.state!=='counting') micStop();
     const r=was?`OK, I’ve stopped listening and the mic is off. Tap the orb or type when you need me.`:`I wasn’t listening, and the mic is off. Tap the orb or type when you need me.`;

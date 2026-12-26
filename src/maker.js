@@ -288,7 +288,8 @@ function brainCore(raw,sws){
   if(/\b(add|more) (some |a few |a bit of )?(percussion|perc|congas?|bongos?|rims?)\b/.test(t) && PROJ.tracks.some(x=>x.role==='drums')) return {actions:[{type:'groove',track:'drums',perc:3}]};
   if(/\badd (a |some )?shakers?\b/.test(t) && PROJ.tracks.some(x=>x.role==='drums')) return {actions:[{type:'groove',track:'drums',shaker:true}]};
   if(plainClapSnare(t) && PROJ.tracks.some(x=>x.role==='drums'&&x.recipe)) return {actions:[{type:'groove',track:'drums',claps:/clap/.test(t)?true:undefined,snare:/snare/.test(t)?true:undefined}]};
-  if(artist && /\b(vibe|like|style|sound|in the style)\b/.test(t) && !/\b(drums?|beat|bass|chords?|melody|hats|kick|groove)\b/.test(t)) return {actions:/\b(track|song|tune|start|make|build)\b/.test(t)&&!PROJ.tracks.some(x=>x.role==='drums')?[{type:'vibe',ref},{type:'add_drums',ref},{type:'transport',do:'play'}]:[{type:'vibe',ref}]};
+  /* "make it a disclosure track", "a disclosure type tune" (songNoun makes it "track"): the artist's vibe too (AI-17 fix 4) */
+  if(artist && (/\b(vibe|like|style|sound|in the style|type|esque|inspired)\b/.test(t)||/\b(?:a|an)\s+(?:[a-z0-9]+\s+){1,3}(?:track|song)s?\b/.test(t)) && !/\b(drums?|beat|bass|chords?|melody|hats|kick|groove)\b/.test(t)) return {actions:/\b(track|song|tune|start|make|build)\b/.test(t)&&!PROJ.tracks.some(x=>x.role==='drums')?[{type:'vibe',ref},{type:'add_drums',ref},{type:'transport',do:'play'}]:[{type:'vibe',ref}]};
   const iw=(INST_WORDS.find(([k,re])=>re.test(t))||[])[0];
   if(style&&!artist) A.push({type:'style',style,keepTempo:/bpm|tempo/.test(t)||!!tempoAt(t,style)});
   if((m=t.match(/(\d{2,3}(?:\.\d)?)\s*bpm/)||t.match(/tempo (?:to |of |at )?(\d{2,3})/)||tempoAt(t,style||artist))) A.push({type:'tempo',bpm:+m[1]});
@@ -516,6 +517,19 @@ function lonePan(t){ if(!LONE_PAN.test(t)) return false; if(/\b(left|cent(?:re|e
 function genreSaid(raw){ const t=askText(raw); if(ROLE_WORDS.some(([k,re])=>k!=='drums'&&re.test(t))) return null;
   const A=artistIn(t); if(A) return {artist:A.name};
   const S=STYLE_WORDS.find(([k,re])=>re.test(t)); return S?{style:S[0]}:null; }
+/* "make it a techno tune", "turn this into a dnb tune", "a proper house banger", "make it a disclosure type tune", "a tune like Bodzin": the
+   whole song in that genre, never a new melody ("tune" is otherwise a melody word). The noun becomes "track", which reads as the song
+   everywhere (the offline brain, the one-part guard, genreSaid), so the AI's style action and its tempo stay (AI-17 fix 4). "add a techno
+   tune", "sing a house tune" and "make the tune more techno" (no genre right before it) stay about a melody. */
+const SONG_NOUN=/\b(tunes?|bangers?|anthems?|records?)\b/gi, GENRE_FILL=/^(type|style|styled|kind|sort|of|ish|esque|inspired|sounding|influenced|flavou?red|vibe|vibes|proper|real|full|whole|banging|bangin|nice|sick|big|deep|dark|summer|club|dance|little|quick|new|fresh|a|an)$/, GENRE_LINK=/^(like|a|an|the|la|in|style|of|similar|to|that|sounds|sounding|kinda|kind|sort|some|bit|vibe|vibes|from|by)$/;
+function genreRun(ws){ for(let k=Math.min(4,ws.length);k>=1;k--){ const s=ws.slice(0,k).join(' '); if(STYLE_WORDS.some(([g,re])=>new RegExp('^(?:'+re.source+')$').test(s))) return true; const A=artistIn(s); if(A&&A.names.some(n=>normName(n)===normName(s))) return true; } return false; }
+function songNoun(raw){ raw=String(raw||''); if(!SONG_NOUN.test(raw)) return raw; SONG_NOUN.lastIndex=0;
+  return raw.replace(SONG_NOUN,(m,w,i)=>{ const pre=askText(raw.slice(0,i)).replace(/[^a-z0-9 ]+/g,' ').trim().split(/\s+/).filter(Boolean), post=askText(raw.slice(i+m.length)).replace(/[^a-z0-9 ]+/g,' ').trim().split(/\s+/).filter(Boolean);
+    const cl=pre.slice(Math.max(0,pre.length-7)).join(' ');
+    if(/\b(add|layer|sing|hum|whistle|play|record|put|write|another|second)\b/.test(cl)) return m; /* "add a techno tune on top": a melody */
+    let b=pre.length; while(b>0&&GENRE_FILL.test(pre[b-1])) b--; let before=false; for(let k=1;k<=4&&b-k>=0;k++) if(genreRun(pre.slice(b-k,b))){ before=true; break; }
+    let a=0; while(a<post.length&&a<5&&GENRE_LINK.test(post[a])) a++; const after=post.slice(0,a).some(x=>/^(like|la|style|similar|sounding|sounds|by)$/.test(x))&&genreRun(post.slice(a));
+    return before||after?(/s$/i.test(m)?'tracks':'track'):m; }); }
 /* "make it softer" right after the bass: the bass (the focus). Song-wide words, transport and arrangement keep their meaning.
    A tempo or song length anywhere in the request ("make it 140 and add a clap", "make it 6 minutes") stays the song's: it is set aside while
    the rest of the words go to the part, then put back (AI-17 fix 1); a decade ("make it 70s") is never the part either */
@@ -880,6 +894,7 @@ function localBrain(raw){
       const RS=[...new Set(PROJ.tracks.filter(t=>t.kind==='notes'&&t.gen&&!P.kept.has(t.role)).map(t=>t.role))]; if(RS.length) return {actions:RS.map(r=>({type:'vary',track:r}))}; } }
   /* "double them" / "make them faster" right after a hats request is the hats, not the drums the focus would name (AI-15 fix 1) */
   if(lastHats()&&/\b(them|those)\b/i.test(raw)&&/\b(double|faster|quicker|busier|slower|fewer|calmer|halve|simpler)\b/i.test(raw)&&!(ROLE_WORDS.find(([k,re])=>re.test(askText(raw)))||[])[0]) raw=raw.replace(/\b(them|those)\b/i,'the hats');
+  raw=songNoun(raw); /* "make it a techno tune": the song in techno, not a new melody (AI-17 fix 4) */
   raw=focusText(raw);
   /* a bare part name with no request ("thats the melody", "the bass"): no second copy of a part the song already has (QA, 22 Nov fix 5) */
   { const t=' '+askText(raw)+' ', r=(ROLE_WORDS.find(([k,re])=>re.test(t))||[])[0], left=t.replace(/[,.!?;]+/g,' ').replace(/\b(thats|that'?s|that|this|is|it|its|the|my|a|an|yeah|yes|ok|okay|so|oh|wow|nice|cool|bro|yaar|now|one|hats?|drums?|beat|kick|groove|percussion|bass ?line|bass|chords?|pads?|harmony|progression|melody|lead|hook|riff|tune)\b/g,' ').trim();
