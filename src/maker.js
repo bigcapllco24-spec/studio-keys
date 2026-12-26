@@ -509,10 +509,22 @@ const LONE_PAN=/^\s*(?:(?:and|now|ok|okay|then|maybe)\s+)*(?:a (?:bit|little|tou
 function panJustDone(){ const P=typeof ASSIST!=='undefined'&&ASSIST.lastPan; if(!P) return false; const h=ASSIST.history||[]; let i=h.length-1;
   if(h[i]&&h[i].role==='user'&&h[i].content===LAST_TEXT.text) i--; while(i>=0&&h[i].role!=='user') i--; return i>=0&&h[i].content===P.text; }
 function lonePan(t){ if(!LONE_PAN.test(t)) return false; if(/\b(left|cent(?:re|er)|middle|more|further|bit|little|touch|slightly|thoda|zara|to the|towards the|over to the|hard|fully|all the way|side)\b/.test(t)) return true; return panJustDone(); }
+/* a genre, style or artist named with no other part than the drums ("make it techno", "a dnb beat", "house drums", "make it like Disclosure"):
+   a song-level request, so it never goes to the part talked about last and the one-part guard keeps its style and tempo (AI-17 fix 3: since
+   AI-9 "make it techno" after the chords made "Chords 2" and kept the tempo). Mood words that are also genres here (chill, organic, funk,
+   hindi, "make it pop") don't count. A request naming another part ("techno chords", "a dnb bassline") stays about that part. */
+const GENRE_SKIP=/^(chill|chill ?out|organic|funk|hindi|filmi)$/;
+function genreSaid(raw){ const t=askText(raw); if(ROLE_WORDS.some(([k,re])=>k!=='drums'&&re.test(t))) return null;
+  const A=artistIn(t); if(A) return {artist:A.name};
+  for(const [k,re] of STYLE_WORDS){ const m=t.match(re); if(!m||GENRE_SKIP.test(m[1]||m[0])) continue; if(k==='pop'&&/\b(it|them|that|this|those|out) pop\b|\bpop (out|more)\b/.test(t)) continue; return {style:k}; }
+  return null; }
 /* "make it softer" right after the bass: the bass (the focus). Song-wide words, transport and arrangement keep their meaning.
    A tempo or song length anywhere in the request ("make it 140 and add a clap", "make it 6 minutes") stays the song's: it is set aside while
    the rest of the words go to the part, then put back (AI-17 fix 1); a decade ("make it 70s") is never the part either */
 function focusText(raw){ raw=String(raw||''); if(!(typeof ASSIST!=='undefined'&&ASSIST.focus)) return raw;
+  /* a genre or artist ("make it techno", "a dnb beat", "like Disclosure") is the song's sound, never the part just added (AI-17 fix 3);
+     right after the drums it still reads as the drums, the beat in that genre (the style comes along, onePart) */
+  if(ASSIST.focus!=='drums'&&genreSaid(raw)) return raw;
   if(/\b(?:19)?[2-9]0'?s\b|\b(?:twenties|thirties|forties|fifties|sixties|seventies|eighties|nineties)\b/i.test(raw)) return raw;
   const m=songClause(raw); if(!m) return focusText0(raw);
   const MK='qqsongqq', i=m.index, j=i+m[0].length, out=focusText0(raw.slice(0,i)+' '+MK+' '+raw.slice(j));

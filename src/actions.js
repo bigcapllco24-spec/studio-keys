@@ -428,7 +428,10 @@ function onePart(list,depth){
   /* praised or protected parts ("the drums are fine, just change the chords") are never touched; the rest of the words is the request */
   const P=protectSaid(said), kept=P.kept, text=P.rest||'', lc=text.toLowerCase(); if(kept.size) BATCH.kept=kept;
   const named=partsSaid(said), whole=SONG_SAID.test(lc), bare=BARE_LEVEL.test(said);
-  let G=new Set(named); if(!G.size&&P.asked&&P.asked.size) P.asked.forEach(r=>{ if(!kept.has(r)) G.add(r); }); /* "drums acche hai par thode loud hai" */ if(!G.size&&!whole&&(BACK_SAID.test(lc)||bare)&&ASSIST.focus&&!kept.has(ASSIST.focus)) G.add(ASSIST.focus);
+  /* a genre or artist with no part but the drums named ("make it techno", "a dnb beat", "like Disclosure"): the song's sound, never the focus
+     part; its style or vibe and tempo stay, and the AI's new or changed other parts are left out (AI-17 fix 3) */
+  const genre=typeof genreSaid==='function'&&!kept.size?genreSaid(text):null;
+  let G=new Set(named); if(!G.size&&P.asked&&P.asked.size) P.asked.forEach(r=>{ if(!kept.has(r)) G.add(r); }); /* "drums acche hai par thode loud hai" */ if(!G.size&&!whole&&!genre&&(BACK_SAID.test(lc)||bare)&&ASSIST.focus&&!kept.has(ASSIST.focus)) G.add(ASSIST.focus);
   const added=new Set(list.map(a=>(/^add_(drums|bass|chords|melody)$/.exec(a.type)||[])[1]).filter(r=>r&&!kept.has(r)));
   const swing=typeof swingSaid==='function'&&swingSaid(text)!=null, again=/\b(another|different|one more|new one|again|switch it up|change it up)\b/.test(lc);
   const one=G.size===1?[...G][0]:null, oneT=one&&one!=='voice'?partTrack(one):null, out=[], dropped=[];
@@ -471,7 +474,7 @@ function onePart(list,depth){
     /* a layout, vibe or new song riding along with a one-part comment ("the bass is too loud" + arrange full, "new drums" + vibe trap,
        which changed the song's progression but not its chords): only when the words ask for it (QA, 22 Nov fix 2) */
     if(G.size&&!whole&&/^(vibe|style|new_project|arrange)$/.test(a.type)){ const asks=a.type==='arrange'?/\b(full (?:track|song)|arrange\w*|structure|intro|outro|verse|chorus|drops?|break(?:down)?|build ?up|sections?|song|club|extended|dj)\b|\b\d+(?:\.\d+)?(?:\s|-)?(?:min|mins|minutes?)\b/.test(lc)
-        :/\b(vibe|genre|style|new song|new project|start over|from scratch)\b/.test(lc)||!PROJ.tracks.some(t=>t.kind==='notes'&&!G.has(t.role));
+        :!!genre&&a.type!=='new_project'||/\b(vibe|genre|style|new song|new project|start over|from scratch)\b/.test(lc)||!PROJ.tracks.some(t=>t.kind==='notes'&&!G.has(t.role));
       if(!asks){ dropped.push(a); continue; } }
     /* "play the bass an octave lower" sent as a volume move: an octave is a transpose (the offline brain's, below) */
     if(/\boctaves?\b/.test(lc)&&(a.type==='mix'||a.type==='track_fx')&&!list.some(b=>b.type==='transpose')){ dropped.push(a); continue; }
@@ -479,6 +482,7 @@ function onePart(list,depth){
     /* a level comment ("make the bass softer") never brings new notes along with the fader move */
     if(levelOnly&&(a.type==='vary'||a.type==='notes')){ dropped.push(a); continue; }
     if(asked&&(PART_ACTS.has(a.type)||/^(key|tempo|bars|vibe|style|mix|track_fx|fx)$/.test(a.type))){ dropped.push(a); continue; }
+    if(genre&&PART_ACTS.has(a.type)&&actRole(a)&&actRole(a)!=='drums'){ dropped.push(a); continue; }
     if(!G.size||!PART_ACTS.has(a.type)){ out.push(a); continue; }
     const r=actRole(a);
     /* exact notes sent for "make the melody simpler": the part's own notes get simpler (and a sung part is never rewritten) */
@@ -489,7 +493,7 @@ function onePart(list,depth){
     dropped.push(a); }
   /* a key, tempo or loop length the words don't ask for never comes along with a one-part comment ("make the chords happier" is not a key change;
      "make the bass a bit faster" is the bass, not the tempo) */
-  if(G.size||kept.size) for(let i=out.length-1;i>=0;i--){ const ty=out[i].type; if(ty==='key'&&!/\bkey\b|\b[a-g](?:#|b| sharp| flat)? ?(major|minor)\b/.test(lc)||ty==='tempo'&&!out[i].words&&!(/\b(bpm|tempo|speed)\b/.test(lc)||typeof tempoSaid==='function'&&tempoSaid(lc)||/\b(faster|slower)\b/.test(lc)&&!named.size)||ty==='bars'&&!/\bbars?\b|\bloop\b/.test(lc)) dropped.push(...out.splice(i,1)); }
+  if(G.size||kept.size) for(let i=out.length-1;i>=0;i--){ const ty=out[i].type; if(ty==='key'&&!/\bkey\b|\b[a-g](?:#|b| sharp| flat)? ?(major|minor)\b/.test(lc)||ty==='tempo'&&!out[i].words&&!genre&&!(/\b(bpm|tempo|speed)\b/.test(lc)||typeof tempoSaid==='function'&&tempoSaid(lc)||/\b(faster|slower)\b/.test(lc)&&!named.size)||ty==='bars'&&!/\bbars?\b|\bloop\b/.test(lc)) dropped.push(...out.splice(i,1)); }
   /* "add a bassline and give me another one": the AI's vary of the drums becomes another bassline */
   const addedOk=new Set(out.map(a=>(/^add_(drums|bass|chords|melody)$/.exec(a.type)||[])[1]).filter(Boolean)), tgt=addedOk.size===1?[...addedOk][0]:G.size===1?[...G][0]:null;
   if(dropped.length&&tgt&&tgt!=='voice'&&!kept.has(tgt)&&!out.some(a=>PART_ACTS.has(a.type)&&actRole(a)===tgt)){ const T=partTrack(tgt), sh=reshapeSaid(lc);
