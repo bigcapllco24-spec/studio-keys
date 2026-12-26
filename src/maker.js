@@ -521,6 +521,8 @@ function focusText0(raw){ const f=typeof ASSIST!=='undefined'&&ASSIST.focus, w={
   const t=askText(raw); if((ROLE_WORDS.find(([k,re])=>re.test(t))||[])[0]) return raw;
   /* "make it shorter" / "make them longer" right after a part: that part's notes (QA, 22 Nov fix 2); the song or loop only when it says so */
   if(/\b(song|track|mix|everything|whole|all|master|volume|tempo|bpm|key|major|minor|loop|intro|outro|drop|break|build|section|bars?|faster|slower|swing|bounce|left|right|pan)\b/.test(t)&&!lonePan(t)) return raw;
+  /* "make it groovier" / "funkier" right after the chords is about the groove, never a second copy of the part (AI-17 fix 1: it added "Chords 2") */
+  if(w!=='drums'&&/\b(groov\w*|funk(?:y|ier|iest)|bouncier|bouncy)\b/.test(t)&&!/\b(notes?|rhythm)\b/.test(t)) return raw;
   /* "make it 126" right after a part is the tempo, never that part (AI-17: it added "Melody 2") */
   if(typeof tempoAt==='function'&&tempoAt(t,null)) return raw;
   if(/\b(longer|shorter)\b/.test(t)&&/\bnotes?\b/.test(t)&&!/\b(it|that|this|them|those)\b/.test(t)) return raw.replace(/\b(?:the )?notes?\b/i,'the '+w+' notes');

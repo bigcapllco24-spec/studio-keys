@@ -955,7 +955,9 @@ function ownMerge(t,o,mode,only){ const sw=+t.recipe.swing||0, L=L_(), seed=t.se
   const keep=t.events.filter(e=>!(inScope(e)&&gone.has(slot(e)))), r=t.events.length-keep.length;
   if(!add.length&&!r) return {n:0,r:0,kinds:[]};
   t.events=keep.concat(add).sort((a,b)=>a.b-b.b); t.recipe=rec; t.desc=fresh.desc;
-  return {n:add.length,r,kinds:[...new Set(add.map(e=>PERC_NAME[e.n]||'percussion'))]}; }
+  /* the hats left after a hat change: the ones you drew (not in Keys' groove) and Keys' own by kind, so the reply never credits Keys' hats to you (AI-17 fix 1) */
+  const FS=new Set(fresh.events.map(slot)), hl=t.events.filter(e=>/^hat[COP]$/.test(drumPiece(e.n))), keysHats=[...new Set(hl.filter(e=>FS.has(slot(e))).map(e=>e.n===44?'shaker':({hatO:'open hats',hatC:'closed hats',hatP:'pedal hats'})[drumPiece(e.n)]))];
+  return {n:add.length,r,kinds:[...new Set(add.map(e=>PERC_NAME[e.n]||'percussion'))],drawnHats:hl.filter(e=>!FS.has(slot(e))).length,keysHats}; }
 /* busier on edited drums: one energy step; when that adds nothing on your steps, a new percussion layer, then ghost snares. A change in
    the percussion re-rolls the take's other choices, so those tries only take a new percussion instrument or ghost snares. */
 const PERC_N=[37,45,47,50,56], newPerc=(e,bn)=>PERC_N.includes(e.n)&&!bn.has(e.n), ghostHit=e=>e.n===38&&(+e.v||0)<0.45;
@@ -967,8 +969,10 @@ function ownHatsSaid(o,t){ const w=[]; if(o.hats!==undefined||o.rolls!==undefine
 /* the reply for a hat change on edited drums, with the real counts; nothing changed: say so (never a listing) */
 function ownHatsDone(t,head){ const m=regenHats.own||{n:0,r:0}, pl=k=>k===1?'1 hit':k+' hits';
   if(!m.n&&!m.r){ songNote('Your hats already play on those steps, so nothing changed. Say “new drums” for a fresh groove.'); BATCH.declined=true; return; }
-  const left=t.events.filter(e=>/^hat[COP]$/.test(drumPiece(e.n))).length, bits=[m.n?pl(m.n)+' added':'',m.r?pl(m.r)+' taken out':''].filter(Boolean).join(', ');
-  return `${head}; ${bits}${/^Hi-hats out/.test(head)&&left?`, the ${left===1?'hat':left+' hats'} you drew stay`:''}, every hit you drew stays`.replace(/, every hit you drew stays$/,/^Hi-hats out/.test(head)?'':', every hit you drew stays'); }
+  const out=/^Hi-hats out/.test(head), left=+m.drawnHats||0, kh=m.keysHats||[], bits=[m.n?pl(m.n)+' added':'',m.r?pl(m.r)+' taken out':''].filter(Boolean).join(', ');
+  if(!out) return `${head}; ${bits}, every hit you drew stays`;
+  const still=kh.length?` (the ${kh.join(' and ')} still ${kh.length===1&&!/s$/.test(kh[0])?'plays':'play'})`:'';
+  return `${head}; ${bits}${still}${left?`, the ${left===1?'hat':left+' hats'} you drew stay`:''}`; }
 function ownGroove(t,a){ if(!t.recipe) return ownKept(t);
   const prev=+t.recipe.swing||0, over=grooveOver(a,prev,t.recipe), e0=clamp(Math.round(+t.recipe.energy||3),1,5); if(a.change!=null) over.energy=e0+Math.sign(+a.change);
   Object.keys(over).forEach(k=>over[k]===undefined&&delete over[k]); const keys=Object.keys(over);

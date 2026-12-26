@@ -64,6 +64,11 @@ function noteChange(said,acts,done,touched){ said=String(said||'').trim(); if(!s
   /* a request that changed nothing and named no part ("make it shorter" that couldn't be done) keeps the focus (QA, 22 Nov fix 2) */
   if(!song&&!parts.length&&!(done&&done.length)) return;
   ASSIST.focus=!song&&parts.length===1?parts[0]:null; }
+/* a part you changed with the mouse or keys since Keys' last change becomes the focus, so "another one" or "make it softer" right after
+   editing the drums is about the drums (AI-17 fix 1). Keys' own changes are noted after every request (partSigs) */
+function partSigs(){ const m={}; (PROJ.tracks||[]).forEach(t=>{ if(t.kind!=='notes'||!/^(drums|bass|chords|melody)$/.test(t.role||'')) return; let h=(t.events||[]).length; (t.events||[]).forEach(e=>{ h=(h*31+Math.round((+e.b||0)*96)*7+(+e.n||0)*3+Math.round((+e.d||0)*96)+Math.round((+e.v||0)*20))%1000000007; }); m[t.id]=t.role+':'+h; }); return {song:PROJ.id,m}; }
+function handEditFocus(){ const S=ASSIST.sigs; ASSIST.sigs=null; if(!S||S.song!==PROJ.id) return; const now=partSigs().m;
+  const roles=[...new Set(Object.keys(now).filter(id=>id in S.m&&S.m[id]!==now[id]).map(id=>now[id].split(':')[0]))]; if(roles.length===1) ASSIST.focus=roles[0]; }
 function projectState(){
   /* the song layout first, so the Worker's 7,000-character cut never drops it */
   return {arrangement:typeof songSummary==='function'?songSummary():null,
@@ -88,7 +93,7 @@ async function handleRequest(text){
   if(MIC_OFF.test(text.replace(new RegExp('^\\s*(?:(?:hey|hi|ok|okay)\\s+)?'+ASSIST.name.replace(/[^a-z0-9 ]/gi,'')+'\\b[\\s,:!.-]*','i'),''))){ const was=ASSIST.listening||MIC.on; if(ASSIST.listening) stopListening(); if(MIC.on&&LOOP.state!=='take'&&LOOP.state!=='counting') micStop();
     const r=was?`OK, I’ve stopped listening and the mic is off. Tap the orb or type when you need me.`:`I wasn’t listening, and the mic is off. Tap the orb or type when you need me.`;
     ASSIST.history.push({role:'assistant',content:r}); LAST_TEXT.text=''; ASSIST.say(r); if(!ASSIST.voice) setOrb('idle',idleText()); return; }
-  ASSIST.busy=true; setOrb('thinking','Working on it…');
+  ASSIST.busy=true; setOrb('thinking','Working on it…'); try{ handEditFocus(); }catch(e){ console.warn('edit focus',e); }
   let reply='', done=[], cut=false; /* cut: every sentence of the AI's reply was about something that didn't happen */
   if(ASSIST.engine){
     try{
@@ -130,7 +135,7 @@ async function handleRequest(text){
   /* the AI's reply was all wrong: say the real change shortly, the way a person would, with no tip (QA, 22 Nov fix 3) */
   if(!reply&&cut&&done.length&&typeof shortDone==='function') reply=(shortDone(done)+(notes.length?' '+notes.join(' '):'')).trim();
   if(!reply) reply=done.length?('Done: '+done.join(', ')+'.'+(notes.length?' '+notes.join(' '):'')+(BATCH.take||notes.some(n=>/\bSay “/.test(n))?'':' '+nextStep())).trim():`I couldn’t turn that into a change. Try “add a trap beat at 140”, “hi-hats on 16ths”, “add an 808 bassline”, “piano chords”, “record a melody”, or just hum.`;
-  ASSIST.history.push({role:'assistant',content:reply}); ASSIST.busy=false; LAST_TEXT.text='';
+  ASSIST.history.push({role:'assistant',content:reply}); ASSIST.busy=false; LAST_TEXT.text=''; try{ ASSIST.sigs=partSigs(); }catch(e){}
   const map=BATCH.song?songMapHTML(BATCH.song.changed):'';
   if(BATCH.take){ ASSIST.say(reply,{chips:done,speak:false,map}); if(ASSIST.voice) speak('Sing after the count-in.'); } else ASSIST.say(reply,{chips:done,map}); if(!ASSIST.voice) setOrb(ASSIST.listening?'listening':'idle',idleText());
   if(BATCH.take){ const part=BATCH.take; LAST_TAKE.part=part; afterSpeak(()=>TAKE.start(part)); }
