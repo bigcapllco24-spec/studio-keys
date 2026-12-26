@@ -972,7 +972,7 @@ function ownHatsDone(t,head){ const m=regenHats.own||{n:0,r:0}, pl=k=>k===1?'1 h
   const out=/^Hi-hats out/.test(head), left=+m.drawnHats||0, kh=m.keysHats||[], bits=[m.n?pl(m.n)+' added':'',m.r?pl(m.r)+' taken out':''].filter(Boolean).join(', ');
   if(!out) return `${head}; ${bits}, every hit you drew stays`;
   const still=kh.length?` (the ${kh.join(' and ')} still ${kh.length===1&&!/s$/.test(kh[0])?'plays':'play'})`:'';
-  return `${head}; ${bits}${still}${left?`, the ${left===1?'hat':left+' hats'} you drew stay`:''}`; }
+  return `${head}; ${bits}${still}${left?`, ${left===1?'the hat you drew stays':`the ${left} hats you drew stay`}`:''}`; }
 function ownGroove(t,a){ if(!t.recipe) return ownKept(t);
   const prev=+t.recipe.swing||0, over=grooveOver(a,prev,t.recipe), e0=clamp(Math.round(+t.recipe.energy||3),1,5); if(a.change!=null) over.energy=e0+Math.sign(+a.change);
   Object.keys(over).forEach(k=>over[k]===undefined&&delete over[k]); const keys=Object.keys(over);

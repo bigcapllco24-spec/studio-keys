@@ -738,6 +738,24 @@ try {
     R.tempo = CTRL.bpm === 126 && PROJ.tracks.length === n0 && !PROJ.tracks.some(t => /Melody 2/.test(t.name)); ASSIST.say = o; return R; });
   ok('AI-17: Black Coffee drums have a real kick (sub within 2 dB of afro house) and keep percussion and shaker; after one drawn hit "less swing" re-times the hits (drawn hit swung, one Undo, says 54%), "busier" adds hits only (or says it kept them), "half time" keeps them and says so, offline and with the AI\'s action; "make it 126" after a flute melody sets 126 BPM, no new track; "busier" on an untouched garage beat changes hits or says nothing changed',
     a17.kit !== 'kitBongos' && a17.rows && a17.perc && Math.abs(a17.bc - a17.afro) <= 2 && a17.genBusier && ['off', 'ai'].every(m => Object.values(a17[m]).every(Boolean) && Object.keys(a17[m]).length === 4) && a17.tempo, JSON.stringify(a17));
+  // AI-17 fix 1 (QA 26 Dec): right after a part, a tempo or a song length inside a longer request is the song's (offline and the AI's actions),
+  // "make it 70s" never adds a part; "hats none" on edited drums never credits Keys' hats to you; a mouse edit on the drums makes "another one" the drums
+  const a17b = await E(async () => { const R = {}, say = [], o = ASSIST.say; ASSIST.say = function (m, op) { say.push(m); return o.call(this, m, op); };
+    const flute = async () => { await newSong('Smoke AI-17b'); ASSIST.engine = null; ASSIST.voice = false; ASSIST.focus = null; await ASSIST.run('drums like ben bohmer'); await ASSIST.run('add a melody on a flute'); return PROJ.tracks.length; };
+    const ai = (text, acts) => { ASSIST.engine = 'llama'; LAST_TEXT.text = text; BATCH.notes = []; let done = []; try { done = runActions(acts); } finally { ASSIST.engine = null; LAST_TEXT.text = ''; } return done.join(' | '); };
+    let n = await flute(); await ASSIST.run('make it 140 and add a clap'); R.offTempo = CTRL.bpm === 140 && PROJ.tracks.length === n;
+    n = await flute(); await ASSIST.run('make it 6 minutes'); R.offLength = songArranged() && PROJ.tracks.length === n;
+    n = await flute(); ai('make it 124 and arrange it', [{ type: 'tempo', bpm: 124 }, { type: 'arrange', template: 'full' }]); R.aiTempo = CTRL.bpm === 124 && songArranged() && PROJ.tracks.length === n;
+    n = await flute(); ai('make it 6 minutes', [{ type: 'arrange', template: 'club' }]); R.aiLength = songArranged() && PROJ.tracks.length === n;
+    n = PROJ.tracks.length; await ASSIST.run('make it 70s'); R.decade = PROJ.tracks.length === n;
+    await newSong('Smoke AI-17b hats'); ASSIST.focus = null; await ASSIST.run('drums like ben bohmer'); await ASSIST.run('add some chords'); const d = PROJ.tracks.find(t => t.role === 'drums'); openEditor(d.id);
+    const s = [1, 3, 5, 7].find(k => !d.events.some(e => e.n === 39 && Math.round(e.b * 4) === k)); paintStep(d, 39, s, { on: true }); edChanged(); closeEditor();
+    const c0 = JSON.stringify(PROJ.tracks.find(t => t.role === 'chords').events), d0 = JSON.stringify(d.events); await ASSIST.run('another one');
+    R.editFocus = JSON.stringify(PROJ.tracks.find(t => t.role === 'chords').events) === c0 && JSON.stringify(PROJ.tracks.find(t => t.role === 'drums').events) !== d0;
+    undo(); const r = ai('remove the hats', [{ type: 'hats', pattern: 'none' }]); R.hatsReply = /Hi-hats out/.test(r) && !/you drew/.test(r) && /still play/.test(r);
+    ASSIST.say = o; return R; });
+  ok('AI-17 fix 1: after a flute melody "make it 140 and add a clap" sets 140 BPM and "make it 6 minutes" arranges (no new track), the AI\'s tempo + arrange and {arrange club} both land, "make it 70s" adds nothing; a mouse edit on the drums makes "another one" new drums (chords kept); "hats none" on edited drums never says Keys\' hats are yours',
+    Object.keys(a17b).length === 7 && Object.values(a17b).every(Boolean), JSON.stringify(a17b));
 } catch (e) { ok('test run', false, e.message); }
 ok('no page errors', !errs.length, errs.slice(0, 3).join(' | '));
 await b.close();
