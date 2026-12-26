@@ -6355,16 +6355,21 @@ const ACT={
     addTrack({role:'drums',inst:kit,zone:'pads',gen:true,name:'Drums',events:g.events,recipe:rec,seed,style:s,ref:artist?artist.name:undefined,desc:g.desc},{replaceRole:'drums'});
     return `${artist?artist.name+'-style':STYLES[s].name} drums on ${I.name}: ${g.desc}`; },
   hats(a){ const kind=HAT_KIND[String(a.pattern||a.value||'8th').toLowerCase()]||String(a.pattern||a.value||'8th').toLowerCase();
-    let t=findTrack('drums'); if(!t||!t.recipe){ return ACT.add_drums(Object.assign({},a,{hats:kind==='faster'?'16th':kind==='slower'?'quarter':kind})); }
+    let t=findTrack('drums'); if(t&&!t.gen&&!t.recipe) return ownKept(t); /* drums you played or drew yourself are never replaced (AI-17) */
+    if(!t||!t.recipe){ return ACT.add_drums(Object.assign({},a,{hats:kind==='faster'?'16th':kind==='slower'?'quarter':kind})); }
     const was=hatWord(t.recipe);
     /* faster / slower: one step from the hats that play now, and the reply names the real result (QA, 28 Nov AI-15) */
     if(kind==='faster'||kind==='slower'){ const st=hatStepOf(t.recipe,kind==='faster'?1:-1);
       if(!st){ songNote(kind==='faster'?`The hats are already ${was}, as busy as they go. Want a shaker or more percussion?`:`The hats are already ${was}, as sparse as they go. Say “no hats” to take them out.`); BATCH.declined=true; return; }
-      regenHats(t,st); return `${kind==='faster'?'Faster':'Slower'} hats: ${hatWord(t.recipe)} (were ${was})`; }
+      if(regenHats(t,st)==null) return ownKept(t); if(!t.gen) return ownHatsDone(t,`${kind==='faster'?'Faster':'Slower'} hats: ${hatWord(t.recipe)} (were ${was})`);
+      return `${kind==='faster'?'Faster':'Slower'} hats: ${hatWord(t.recipe)} (were ${was})`; }
     if(kind==='rolls'){ if(t.recipe.rolls||/^(trap|drill)$/.test(t.recipe.hats)){ songNote(`The hats already have rolls (${was}).`); BATCH.declined=true; return; }
-      regenHats(t,t.recipe.hats==='none'?{hats:'8th',rolls:true}:{rolls:true}); return `Hat rolls: ${hatWord(t.recipe)}`; }
+      if(regenHats(t,t.recipe.hats==='none'?{hats:'8th',rolls:true}:{rolls:true})==null) return ownKept(t); if(!t.gen) return ownHatsDone(t,`Hat rolls: ${hatWord(t.recipe)}`);
+      return `Hat rolls: ${hatWord(t.recipe)}`; }
     const over=kind==='open'?{open:true}:kind==='shaker'?{shaker:true}:{hats:kind,rolls:false};
-    regenHats(t,over); if(regenHats.same&&(kind==='open'||kind==='shaker')) return sameHats(t,kind); return kind==='none'?'Hi-hats removed':`Hi-hats: ${t.desc}`; },
+    if(regenHats(t,over)==null) return ownKept(t); if(regenHats.same&&(kind==='open'||kind==='shaker')) return sameHats(t,kind);
+    if(!t.gen) return ownHatsDone(t,kind==='none'?'Hi-hats out':`Hi-hats: ${ownHatsSaid(over,t)}`);
+    return kind==='none'?'Hi-hats removed':`Hi-hats: ${t.desc}`; },
   groove(a){ const t=findTrack(a.track||'drums'); if(!t||t.role!=='drums') return;
     /* "the hats are too loud", "louder hats": the hat hits only, about 4 dB by velocity; the AI's {"hats":"quieter"} means the same (AI-16 fix 1) */
     if(typeof a.hats==='string'&&/^(quieter|softer|louder|lower|down|up)$/i.test(a.hats)&&a.hatsLevel==null){ a=Object.assign({},a,{hatsLevel:a.hats}); delete a.hats; }
@@ -6374,6 +6379,7 @@ const ACT={
     if(a.open===false||/^(quieter|softer|louder|fewer|less|none|remove)$/i.test(String(a.open||''))){ const op=a.open===false||/^(none|remove)$/i.test(a.open)?false:/^(quieter|softer)$/i.test(a.open)?'quieter':/^louder$/i.test(a.open)?'louder':'fewer';
       const r1=openHatsEdit(t,op), rest=Object.assign({},a); delete rest.open; const more=Object.keys(rest).some(k=>!/^(type|track|seg|words)$/.test(k)&&rest[k]!=null);
       if(!more) return r1; const r2=ACT.groove(rest); return r1&&r2?`${r1}; ${r2}`:r1||r2; }
+    if(!t.gen) return ownGroove(t,a); /* drums you edited by hand: your hits stay (AI-17) */
     if(!t.recipe) return ACT.add_drums(a);
     /* half time is a feel on these drums (snare on 3, sparser kick): same style, tempo and kit; double time undoes it (QA, 28 Nov AI-15) */
     if(a.feel!=null&&a.feel!==''){ const f=/half/i.test(String(a.feel))?'half':'normal', R=t.recipe, native=/^(halftime|trap|drill)$/.test(R.kick), on=R.feel==='half';
@@ -6381,7 +6387,7 @@ const ACT={
       const rest=Object.assign({},a); delete rest.feel; const more=Object.keys(rest).some(k=>!/^(type|track|seg|words)$/.test(k)&&rest[k]!=null);
       if(f==='half'&&(on||native)){ songNote(`The drums already play half time: ${back} on 3, ${bpm} BPM.`); if(!more){ BATCH.declined=true; return; } return ACT.groove(rest); }
       if(f==='normal'&&!on){ songNote(native?`These ${sn||''} drums are half time by style, ${back} on 3. Say faster hats or a new tempo for more drive.`.replace(/ {2,}/g,' '):`The drums are already in normal time, ${back} on 2 and 4.`); if(!more){ BATCH.declined=true; return; } return ACT.groove(rest); }
-      regenTrack(t,{seed:t.seed,recipe:{feel:f}}); const tA=(BATCH.ran||[]).find(x=>x.type==='tempo'&&+x.bpm>0), bt=tA?`${Math.round(+tA.bpm)} BPM`:`still ${bpm} BPM`;
+      if(regenTrack(t,{seed:t.seed,recipe:{feel:f}})==null) return ownKept(t); const tA=(BATCH.ran||[]).find(x=>x.type==='tempo'&&+x.bpm>0), bt=tA?`${Math.round(+tA.bpm)} BPM`:`still ${bpm} BPM`;
       const r1=f==='half'?`Half-time drums: ${back} on 3, ${bt}${sn?' '+sn:''}`:`Normal-time drums again: ${back} on 2 and 4, ${bt}`;
       if(!more) return r1; const r2=ACT.groove(rest); return r2?`${r1}; ${r2}`:r1; }
     const prev=+t.recipe.swing||0, over=grooveOver(a,prev,t.recipe); if(a.change!=null) over.energy=(t.recipe.energy||3)+Math.sign(+a.change);
@@ -6391,11 +6397,13 @@ const ACT={
     /* "busier drums" at full energy (or "calmer" at the sparsest): nothing changes, so say so instead of "Done" (QA, 21 Nov) */
     const e0=clamp(Math.round(+t.recipe.energy||3),1,5);
     if(Object.keys(over).join()==='energy'&&clamp(Math.round(over.energy),1,5)===e0){ songNote(e0>=5?'The drums are already at full energy (5 of 5), so I left them. Want more percussion, 16th hats or a shaker?':'The drums are already as sparse as they go (1 of 5). Want the hats off, or a simpler kick?'); BATCH.declined=true; return; }
-    if(a.fresh) regenTrack(t,{recipe:over}); else regenHats(t,over); BATCH.swingShown=over.swing!==undefined||BATCH.swingShown;
+    if((a.fresh?regenTrack(t,{recipe:over}):regenHats(t,over))==null) return ownKept(t); BATCH.swingShown=over.swing!==undefined||BATCH.swingShown;
     if(!a.fresh&&regenHats.same&&(over.open||over.shaker)&&Object.keys(over).every(k=>k==='open'||k==='shaker')) return sameHats(t,over.open?'open':'shaker');
     if(over.swing===undefined) return over.energy!==undefined&&Object.keys(over).length===1?`Drums ${over.energy>e0?'busier':'simpler'} (energy ${clamp(Math.round(over.energy),1,5)} of 5): ${t.desc}`:`Groove: ${t.desc}`;
     const sw=swingWords(+t.recipe.swing||0,prev); return Object.keys(over).length>1?`${sw}; ${t.desc}`:sw; },
   vary(a){ const t=findTrack(a.track||'drums'); if(!t) return;
+    /* "new drums" on a beat Keys made that you edited by hand: a fresh groove in its place, and the reply says your edits went (Undo) (AI-17) */
+    const edited=ownDrums(t); if(edited){ t.gen=true; BATCH.editedDrums=true; }
     if(!t.gen){ songNote(`${t.name} is your own part, so I kept your notes ${/^(sung|hummed)\b/i.test(t.name)?'as you sang them':'as you played them'}. Say “add a new ${ROLE_TXT[t.role]||'part'}” for one of mine next to it.`); BATCH.declined=true; return; }
     /* new chords (AI-9): a different progression that fits the melody, which stays as it is; a generated bassline follows the new chords.
        With the user's own melody the chords stop following its notes bar by bar (progLocked), or they would come out the same again. */
@@ -6409,7 +6417,7 @@ const ACT={
       return `New chords: ${romans(chordPlan().plan.slice(0,4).map(c=>c.deg),k.mode)} (were ${romans(was,k.mode)})${mood?', '+(mood==='happier'?'brighter':'darker'):''}${mel?', same melody':''}${bass.length?'; the bassline follows the new chords':ownBass?`; your bassline stays as you ${/^(sung|hummed)\b/i.test(ownBass.name)?'sang':'played'} it`:''}`; }
     /* "another one with less swing": the new take gets the new swing, so its chip shows the real amount (one chip, not two) */
     if(t.role==='drums'&&t.recipe&&typeof swingSaid==='function'&&swingSaid(LAST_TEXT.text)!=null){ const prev=+t.recipe.swing||0, v=swingOver({},prev);
-      if(v!==undefined){ const d=regenTrack(t,{recipe:{swing:v}}); BATCH.swingShown=true; return d?`${swingWords(v,prev)}; ${t.name}: ${d}`:null; } }
+      if(v!==undefined){ const d=regenTrack(t,{recipe:{swing:v}}); BATCH.swingShown=true; return d?`${swingWords(v,prev)}; ${t.name}: ${d}${edited?' (a fresh groove in place of your edited one; Undo brings yours back)':''}`:null; } }
     /* another bassline, melody or chord rhythm is always different from the one playing (QA, 21 Nov: "change the bassline" gave the same one 6 of 10 times) */
     /* "make the melody happier / sadder": of six new melodies, the one that sits higher on the bright notes (or lower on the dark ones) */
     if(t.role==='melody'&&(a.mood==='happier'||a.mood==='darker')){ const old=JSON.stringify(t.events.map(e=>[e.b,e.n,e.d])), k=projectKey(), up=a.mood==='happier', tri=k.mode==='minor'?(up?[3,7,10]:[0,3,7]):(up?[0,4,7]:[9,0,4]); let best=null;
@@ -6422,7 +6430,7 @@ const ACT={
       return d?`${t.name}: ${d}`:null; }
     /* a new beat is always different from the one playing (the smoke test saw the same drums about 1 in 12 times) */
     const old=JSON.stringify(t.events.map(e=>[e.b,e.n,e.d])); let d=null; for(let i=0;i<6;i++){ d=regenTrack(t); if(JSON.stringify(t.events.map(e=>[e.b,e.n,e.d]))!==old) break; }
-    return d?`${t.name}: ${d}`:null; },
+    return d?`${t.name}: ${d}${edited?' (a fresh groove in place of your edited one; Undo brings yours back)':''}`:null; },
   add_bass(a){ a=Object.assign({},a,{instrument:instSaid(a)}); const {s,artist}=resolveVibe(a); adoptVibe(s,artist,a); ensureProg(); const id=resolveInst(a.instrument,'bass')||(artist&&artist.sounds.bass)||STYLES[s].bass, I=loadI(id); let seed=+a.seed||newSeed(), bs;
     /* a bassline in place of a generated one is never the same notes again (AI-16 fix 1: "add a deeper bassline" gave identical notes and said "Bassline on …"):
        other takes, then the style's other bass patterns; "deeper" / "lower" puts it an octave down when every note stays at or above E1, and says so when it can't */
@@ -6627,7 +6635,8 @@ function partSet(s,t,on,piece){ const p=Object.assign({on:false,variant:'A'},s.p
 /* a hats change keeps every other drum hit exactly as it is (AI-16: "less busy hats" moved all 16 kicks' micro-timing): the beat is made
    again with the new hats, and only the hat notes of that new take replace the old hat notes. Kick, clap, snare and percussion stay. */
 const HAT_KEYS={hats:[42,46],rolls:[42,46],open:[46],shaker:[44],ride:[51]};
-function regenHats(t,over){ const keys=Object.keys(over||{}).filter(k=>over[k]!==undefined); regenHats.same=false;
+function regenHats(t,over){ const keys=Object.keys(over||{}).filter(k=>over[k]!==undefined); regenHats.same=false; regenHats.own=null;
+  if(ownDrums(t)&&keys.length&&keys.every(k=>HAT_KEYS[k])){ const m=ownMerge(t,over,'hats'); if(!m) return null; regenHats.own=m; regenHats.same=!m.n&&!m.r; return t.desc||'hats'; } /* drums you edited: only Keys' hat hits change (AI-17) */
   if(!t||t.role!=='drums'||!keys.length||keys.some(k=>!HAT_KEYS[k])) return regenTrack(t,{seed:t&&t.seed,recipe:over});
   const set=new Set(); keys.forEach(k=>HAT_KEYS[k].forEach(n=>set.add(n))); const old=t.events.slice(), keep={recipe:t.recipe,desc:t.desc,seed:t.seed}, d=regenTrack(t,{seed:t.seed,recipe:over}); if(d==null) return d;
   /* the same hat hits as before ("add open hats" when they are there): the drums stay exactly as they were, so no Undo step (AI-16 fix 1) */
@@ -6635,6 +6644,74 @@ function regenHats(t,over){ const keys=Object.keys(over||{}).filter(k=>over[k]!=
   if(sig(old)===sig(t.events)){ t.events=old; Object.assign(t,keep); regenHats.same=true; return d; }
   t.events=old.filter(e=>!set.has(e.n)).concat(t.events.filter(e=>set.has(e.n))).sort((a,b)=>a.b-b.b); return d; }
 regenHats.same=false;
+/* ---------- AI-17: drums Keys made that you then edited by hand (gen false after a mouse edit, recipe kept) ----------
+   Groove words still work there, and never by making a new beat over your hits: swing re-times every hit on an off 16th (hits you
+   drew straight too) and keeps velocities; hat words swap only the hat notes; busier, more percussion or ghost notes add hits only on
+   empty steps, never where you erased one. Anything else (simpler, half time, another kick or clap) keeps your drums as they are
+   and the reply says so, never a groove listing for a change that didn't happen. */
+const ownDrums=t=>!!(t&&t.role==='drums'&&!t.gen&&t.recipe);
+function ownKept(t){ songNote(t&&t.role==='drums'?'Your drums have your own edits, so I kept them. Say “new drums” for a fresh groove.':`${(t&&t.name)||'That part'} is your own part, so I kept it as it is.`); BATCH.declined=true; }
+/* a hit's 16th step under the current swing: a straight step, or an off 16th pushed late by the swing; null when it sits off the grid
+   (rolls, 32nds, triplets: they stay where they are). Micro-timing (the drummer feel) is what's left over. */
+function swingStep(e,sw){ const x=(+e.b||0)*4, s0=Math.round(x); let s=s0, off=0, d=Math.abs(x-s0);
+  if(sw>0.005){ const s1=Math.round(x-sw); if(Math.abs(s1%2)===1){ const d1=Math.abs(x-sw-s1); if(d1<d){ s=s1; off=sw; d=d1; } } }
+  return d>0.2?null:{s,off,micro:x-s-off}; }
+function swingRetime(t,sw){ const prev=+t.recipe.swing||0, L=L_(); let moved=0;
+  t.events=t.events.map(e=>{ const k=swingStep(e,prev); if(!k||k.s%2===0) return e; const nb=Math.max(0,Math.round((k.s+sw+k.micro)/4*1000)/1000);
+    if(nb>=L||Math.abs(nb-e.b)<1e-6) return e; moved++; return Object.assign({},e,{b:nb}); }).sort((a,b)=>a.b-b.b);
+  t.recipe=Object.assign({},t.recipe,{swing:sw}); t.desc=grooveDescOf(t); return moved; }
+function grooveDescOf(t){ try{ return makeGroove(Object.assign({},t.recipe),L_(),t.seed||1).desc; }catch(e){ return t.desc; } }
+const PERC_NAME={37:'rims',38:'ghost snares',39:'claps',42:'hats',44:'shaker',45:'congas',46:'open hats',47:'toms',48:'toms',50:'high toms',51:'ride',56:'cowbell'};
+/* a change on edited drums, as the difference between two takes of Keys' groove with the same seed: the one your part started from
+   (its recipe now) and the one with the change. mode 'hats': Keys' hat hits that the change takes out go (if you kept them), its new hat
+   hits land on steps that are empty in your part; hats you drew stay. mode 'add' (busier, more percussion, ghost notes): only new hits on
+   empty steps, never a kick, never on a step you erased (that step is in the first take). */
+function ownMerge(t,o,mode,only){ const sw=+t.recipe.swing||0, L=L_(), seed=t.seed||1, slot=e=>{ const k=swingStep(e,sw); return e.n+':'+(k?k.s:'x'+Math.round((+e.b||0)*8)); };
+  const set=new Set(); if(mode==='hats') Object.keys(o).forEach(k=>(HAT_KEYS[k]||[]).forEach(n=>set.add(n)));
+  const inScope=e=>mode==='hats'?set.has(e.n):drumPiece(e.n)!=='kick';
+  let base, fresh, rec; try{ base=makeGroove(Object.assign({},t.recipe),L,seed); rec=Object.assign({},t.recipe,o); rec.energy=clamp(Math.round(+rec.energy||3),1,5); fresh=makeGroove(rec,L,seed); }catch(e){ return null; }
+  const B=new Set(base.events.filter(inScope).map(slot)), F=new Set(fresh.events.filter(inScope).map(slot)), gone=mode==='hats'?new Set([...B].filter(k=>!F.has(k))):new Set();
+  const bn=new Set(base.events.map(e=>e.n)), have=new Set(t.events.map(slot)), add=[]; fresh.events.forEach(e=>{ if(!inScope(e)||only&&!only(e,bn)) return; const k=slot(e); if(B.has(k)||have.has(k)) return; have.add(k); add.push(Object.assign({},e)); });
+  const keep=t.events.filter(e=>!(inScope(e)&&gone.has(slot(e)))), r=t.events.length-keep.length;
+  if(!add.length&&!r) return {n:0,r:0,kinds:[]};
+  t.events=keep.concat(add).sort((a,b)=>a.b-b.b); t.recipe=rec; t.desc=fresh.desc;
+  return {n:add.length,r,kinds:[...new Set(add.map(e=>PERC_NAME[e.n]||'percussion'))]}; }
+/* busier on edited drums: one energy step; when that adds nothing on your steps, a new percussion layer, then ghost snares. A change in
+   the percussion re-rolls the take's other choices, so those tries only take a new percussion instrument or ghost snares. */
+const PERC_N=[37,45,47,50,56], newPerc=(e,bn)=>PERC_N.includes(e.n)&&!bn.has(e.n), ghostHit=e=>e.n===38&&(+e.v||0)<0.45;
+function ownBusier(t,o){ const R=t.recipe, o2=Object.assign({},o,{perc:clamp(Math.max(+o.perc||0,(+R.perc||0)+1),0,3)}), o3=Object.assign({},o2,{energy:Math.max(+o.energy||0,+R.energy||3,4)}), o4=Object.assign({},o3,{ghost:Math.min(0.6,Math.max(+o.ghost||0,(+R.ghost||0)+0.2))});
+  const f1=o.perc!=null?(e,bn)=>newPerc(e,bn)||o.ghost!=null&&ghostHit(e):o.energy!=null?null:ghostHit;
+  for(const [x,f] of [[o,f1],[o2,newPerc],[o3,newPerc],[o4,(e,bn)=>newPerc(e,bn)||ghostHit(e)]]){ const m=ownMerge(t,x,'add',f); if(!m) return null; if(m.n) return m; } return null; }
+/* the hats an edited part plays now, in words: "16th hats", "open hats", "a shaker" */
+function ownHatsSaid(o,t){ const w=[]; if(o.hats!==undefined||o.rolls!==undefined) w.push(hatWord(t.recipe)); if(o.open) w.push('open hats'); if(o.shaker) w.push('a shaker'); if(o.ride) w.push('a ride'); return w.join(', ')||hatWord(t.recipe); }
+/* the reply for a hat change on edited drums, with the real counts; nothing changed: say so (never a listing) */
+function ownHatsDone(t,head){ const m=regenHats.own||{n:0,r:0}, pl=k=>k===1?'1 hit':k+' hits';
+  if(!m.n&&!m.r){ songNote('Your hats already play on those steps, so nothing changed. Say “new drums” for a fresh groove.'); BATCH.declined=true; return; }
+  const left=t.events.filter(e=>/^hat[COP]$/.test(drumPiece(e.n))).length, bits=[m.n?pl(m.n)+' added':'',m.r?pl(m.r)+' taken out':''].filter(Boolean).join(', ');
+  return `${head}; ${bits}${/^Hi-hats out/.test(head)&&left?`, the ${left===1?'hat':left+' hats'} you drew stay`:''}, every hit you drew stays`.replace(/, every hit you drew stays$/,/^Hi-hats out/.test(head)?'':', every hit you drew stays'); }
+function ownGroove(t,a){ if(!t.recipe) return ownKept(t);
+  const prev=+t.recipe.swing||0, over=grooveOver(a,prev,t.recipe), e0=clamp(Math.round(+t.recipe.energy||3),1,5); if(a.change!=null) over.energy=e0+Math.sign(+a.change);
+  Object.keys(over).forEach(k=>over[k]===undefined&&delete over[k]); const keys=Object.keys(over);
+  if(!keys.length) return ownKept(t);
+  if(BATCH.swingShown&&keys.join()==='swing'&&Math.abs(over.swing-prev)<0.001) return;
+  if(keys.join()==='energy'&&clamp(Math.round(over.energy),1,5)===e0){ songNote(e0>=5?'The drums are already at full energy (5 of 5), so I left them. Want more percussion, 16th hats or a shaker?':'The drums are already as sparse as they go (1 of 5). Want the hats off, or a simpler kick?'); BATCH.declined=true; return; }
+  const out=[]; let kept=false;
+  /* swing: your hits on the off 16ths move to the new swing; velocities, every other hit and the drummer feel stay */
+  if(over.swing!==undefined){ const sw=over.swing; BATCH.swingShown=true;
+    if(Math.abs(sw-prev)<0.001) out.push(swingWords(sw,prev));
+    else { const n=swingRetime(t,sw); out.push(`${swingWords(sw,prev)} (${n?`${n} off-beat ${n===1?'hit':'hits'} re-timed`:'no hits on the off 16ths to move yet'}, your own hits kept)`); } }
+  const hk=keys.filter(k=>HAT_KEYS[k]);
+  if(hk.length){ const ho={}; hk.forEach(k=>ho[k]=over[k]); const d=regenHats(t,ho);
+    if(d==null) kept=true; else if(regenHats.same){ if(!out.length) return hk.every(k=>k==='open'||k==='shaker')?sameHats(t,ho.open?'open':'shaker'):ownHatsDone(t,''); }
+    else out.push(ownHatsDone(t,`Hi-hats: ${ownHatsSaid(ho,t)}`)); }
+  const ak=keys.filter(k=>/^(energy|perc|ghost)$/.test(k)), up=ak.length&&ak.every(k=>k==='energy'?over.energy>e0:k==='perc'?over.perc>(+t.recipe.perc||0):+over.ghost>(+t.recipe.ghost||0));
+  if(ak.length){ const o={}; ak.forEach(k=>o[k]=over[k]); const r=up?ownBusier(t,o):null;
+    if(r) out.push(`${over.energy!==undefined?`Drums busier (energy ${t.recipe.energy} of 5)`:'More percussion'}: ${r.n} ${r.n===1?'hit':'hits'} added on empty steps (${r.kinds.join(', ')}), every hit you drew or kept stays`);
+    else kept=true; }
+  if(keys.some(k=>k!=='swing'&&!HAT_KEYS[k]&&!/^(energy|perc|ghost)$/.test(k))) kept=true;
+  if(!out.length) return ownKept(t);
+  if(kept) songNote('The rest stays as you edited it. Say “new drums” for a fresh groove.');
+  return out.join('; '); }
 function sameHats(t,kind){ const n=t.events.filter(e=>drumPiece(e.n)===(kind==='open'?'hatO':'hatP')||kind==='shaker'&&e.n===44).length;
   songNote(kind==='open'?`There are open hats in the beat already (${n} ${n===1?'hit':'hits'}), so nothing changed. Say “louder open hats” to bring them up, or “new drums” for another pattern.`:'There’s a shaker in the beat already, so nothing changed.'); BATCH.declined=true; }
 /* every hat hit (closed, pedal, open) about 4 dB by velocity: "the hats are too loud", "louder hats" (AI-16 fix 1). Every other drum note stays identical. */

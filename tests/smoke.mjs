@@ -711,6 +711,32 @@ try {
     return R; });
   ok('AI-16 fix 1: "make the chords darker" takes 2+ dB off the chords above 2 kHz in a 4-bar render (high cut down), "make the bass deeper" lifts the bass under 120 Hz by 1.5+ dB, the AI\'s 3 dB shelf for "brighter chords" becomes 12 dB plus drive; "the chords are a bit short and choppy" makes them longer; "drop them down" / "drop the chords down an octave" move the chords down an octave (never remove), "drop the chords" still removes; offline and with the AI\'s wrong action',
     a16f.darkDb >= 2 && a16f.darkCut <= 1800 && a16f.deepDb >= 1.5 && a16f.bright && ['off', 'ai'].every(m => Object.values(a16f[m]).every(Boolean) && Object.keys(a16f[m]).length === 4), JSON.stringify(a16f));
+  // AI-17 (QA 26 Dec): Black Coffee / Keinemusik beats have a real kick (sub 30-100 Hz within 2 dB of an afro house beat) and keep their percussion;
+  // after one drawn drum hit, swing words re-time the hits (drawn hit kept), busier adds hits or says plainly it kept them, offline and with the AI's action;
+  // "make it 126" right after "add a melody on a flute" is the tempo, no new track
+  const a17 = await E(async () => { const W = ms => new Promise(r => setTimeout(r, ms)), R = {};
+    const sub = async t => { const x = (await renderAudio([t], CTRL.bpm, 16))[0], sr = 44100, a = 1 - Math.exp(-2 * Math.PI * 100 / sr), h = 1 - Math.exp(-2 * Math.PI * 30 / sr); let y = 0, z = 0, ls = 0; for (const v of x) { y += a * (v - y); z += h * (y - z); ls += (y - z) * (y - z); } return 10 * Math.log10(ls / x.length); };
+    const beat = async (text) => { await newSong('Smoke AI-17'); ASSIST.engine = null; ASSIST.voice = false; ASSIST.focus = null; LAST_TEXT.text = text; runActions(localBrain(text).actions); LAST_TEXT.text = ''; await W(60); return PROJ.tracks.find(t => t.role === 'drums'); };
+    let t = await beat('drums like black coffee'); R.kit = t.inst; R.perc = t.events.some(e => [37, 45, 47, 50].includes(e.n)) && t.events.some(e => e.n === 44); R.bc = +(await sub(t)).toFixed(1);
+    R.rows = ['black coffee', 'keinemusik', 'kabza de small'].every(n => findArtist(n).sounds.kit !== 'kitBongos') && STYLES.amapiano.kit !== 'kitBongos';
+    t = await beat('afro house drums'); R.afro = +(await sub(t)).toFixed(1);
+    const say = window.__say17 = [], o = ASSIST.say; ASSIST.say = function (m, op) { say.push(m); return o.call(this, m, op); };
+    const edited = async () => { const d = await beat('drums like disclosure'); openEditor(d.id); const s = [1, 3, 5, 7, 9, 11, 13, 15].find(k => !d.events.some(e => e.n === 46 && Math.round(e.b * 4) === k)); paintStep(d, 46, s, { on: true }); edChanged(); await W(30);
+      const dr = d.events.find(e => e.n === 46 && Math.abs(e.b * 4 - s) < 0.01); return { d, s, v: dr.v, ev: JSON.stringify(d.events), sw: d.recipe.swing, u: UNDO.stack.length }; };
+    const kept = (x) => PROJ.tracks.find(t => t.role === 'drums').events.some(e => e.n === 46 && Math.abs(e.b * 4 - x.s) < 0.45 && e.v === x.v);
+    for (const mode of ['off', 'ai']) { const m = R[mode] = {};
+      const ask = async (text, acts) => { say.length = 0; if (acts) { ASSIST.engine = 'llama'; LAST_TEXT.text = text; let done = []; try { done = runActions(acts); } finally { ASSIST.engine = null; LAST_TEXT.text = ''; } return done.join(' ') + ' ' + (BATCH.notes || []).map(n => n.text).join(' '); } await ASSIST.run(text); return say.join(' '); };
+      let x = await edited(), r = await ask('less swing', mode === 'ai' && [{ type: 'groove', track: 'drums', swing: 'less' }]); let d = PROJ.tracks.find(t => t.role === 'drums');
+      m.swing = d.recipe.swing < x.sw && kept(x) && Math.abs(d.events.find(e => e.n === 46 && Math.abs(e.b * 4 - x.s) < 0.45 && e.v === x.v).b * 4 - x.s - d.recipe.swing) < 0.01 && UNDO.stack.length - x.u === 1 && JSON.stringify(d.events) !== x.ev;
+      m.swingSays = /\b54%/.test(r) && !/Medium swing, about 59/.test(r);
+      x = await edited(); r = await ask('make the drums busier', mode === 'ai' && [{ type: 'groove', track: 'drums', change: 1 }]); d = PROJ.tracks.find(t => t.role === 'drums');
+      const before = JSON.parse(x.ev), key = e => e.n + '@' + (+e.b).toFixed(3), now = new Set(d.events.map(key)), added = d.events.length - before.length, lost = before.filter(e => !now.has(key(e))).length;
+      m.busier = kept(x) && lost === 0 && (added > 0 ? /busier/i.test(r) && new RegExp(added + ' hits added').test(r) : /kept them/.test(r) && !/Groove:|Drums busier/.test(r));
+      x = await edited(); r = await ask('half time', mode === 'ai' && [{ type: 'groove', track: 'drums', feel: 'half' }]); m.half = JSON.stringify(PROJ.tracks.find(t => t.role === 'drums').events) === x.ev && /kept them/.test(r) && !/Half-time drums/.test(r); }
+    await newSong('Smoke AI-17 tempo'); ASSIST.focus = null; say.length = 0; await ASSIST.run('drums like ben bohmer'); await ASSIST.run('add a melody on a flute'); const n0 = PROJ.tracks.length; await ASSIST.run('make it 126');
+    R.tempo = CTRL.bpm === 126 && PROJ.tracks.length === n0 && !PROJ.tracks.some(t => /Melody 2/.test(t.name)); ASSIST.say = o; return R; });
+  ok('AI-17: Black Coffee drums have a real kick (sub within 2 dB of afro house) and keep percussion and shaker; after one drawn hit "less swing" re-times the hits (drawn hit swung, one Undo, says 54%), "busier" adds hits only (or says it kept them), "half time" keeps them and says so, offline and with the AI\'s action; "make it 126" after a flute melody sets 126 BPM, no new track',
+    a17.kit !== 'kitBongos' && a17.rows && a17.perc && Math.abs(a17.bc - a17.afro) <= 2 && ['off', 'ai'].every(m => Object.values(a17[m]).every(Boolean) && Object.keys(a17[m]).length === 4) && a17.tempo, JSON.stringify(a17));
 } catch (e) { ok('test run', false, e.message); }
 ok('no page errors', !errs.length, errs.slice(0, 3).join(' | '));
 await b.close();
