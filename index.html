@@ -6291,7 +6291,7 @@ function shortDone(done){ const out=(done||[]).map(d=>{ d=String(d).replace(/\s*
 /* add_bass/add_chords/add_melody about a part that is already there, with no add word: change that part in place */
 function inPlace(a,text,named){ const m=/^add_(bass|chords|melody)$/.exec(a.type); if(!m) return a; const role=m[1], lc=String(text).toLowerCase();
   const T=partTrack(role); if(!T||!named.has(role)||ADD_SAID.test(lc)||a.new) return a;
-  if(!T.gen){ songNote(`${T.name} is your own part, so I kept your notes ${/^(sung|hummed)\b/i.test(T.name)?'as you sang them':'as you played them'}. Say “add a new ${ROLE_TXT[role]}” for one of mine next to it.`); BATCH.declined=true; return {type:'noop'}; }
+  if(!T.gen){ songNote(`${T.name} is your own part, so I kept your notes ${/^(sung|hummed)\b/i.test(T.name)?'as you sang them':'as you played them'}. ${newPartSay(role)}`); BATCH.declined=true; return {type:'noop'}; }
   const inst=a.instrument&&resolveInst(a.instrument,role==='bass'?'bass':'keys');
   if(inst&&inst!==T.inst&&!/\b(new|different|other|fresh|regenerate|rewrite|simpler|busier)\b/.test(lc)) return {type:'instrument',track:T.id,instrument:inst};
   const sh=reshapeSaid(lc); if(sh) return {type:'reshape',track:T.id,do:sh};
@@ -6362,13 +6362,15 @@ const ACT={
     /* a key the user names is theirs: a sung take never moves it (UX-14, PROJ.keyBy) */
     if(mine){ setKey(parseKey(a.key)); PROJ.keyBy='you'; } else if(k&&!PROJ.key) setKey(k); ensureProg(true);
     return artist?`Vibe: ${artist.name}, ${artist.desc} (${CTRL.bpm} BPM, ${keyName(projectKey())})`:`Vibe: ${STYLES[s].name}, ${CTRL.bpm} BPM`; },
-  add_drums(a){ const {s,artist}=resolveVibe(a); adoptVibe(s,artist,a,true);
+  add_drums(a){ const gd=drumsGuard(a); if(gd&&typeof gd==='object') return gd.r; const layer=gd==='layer', anew=gd==='anew';
+    const {s,artist}=resolveVibe(a); adoptVibe(s,artist,a,true);
     const base=grooveRecipe(s,artist), rec=grooveRecipe(s,artist,grooveOver(a,base.swing,base)), seed=+a.seed||newSeed();
     if(rec.feel!=='half'||/^(halftime|trap|drill)$/.test(rec.kick)) delete rec.feel; /* dubstep, trap and drill are half time already */
     const kit=resolveInst(a.kit||a.instrument,'drums')||(artist&&artist.sounds.kit)||STYLES[s].kit, I=loadI(kit);
     const g=makeGroove(rec,L_(),seed); if(BATCH.swing!=null) BATCH.swingShown=true;
-    addTrack({role:'drums',inst:kit,zone:'pads',gen:true,name:'Drums',events:g.events,recipe:rec,seed,style:s,ref:artist?artist.name:undefined,desc:g.desc},{replaceRole:'drums'});
-    return `${artist?artist.name+'-style':STYLES[s].name} drums on ${I.name}: ${g.desc}`; },
+    const nd=PROJ.tracks.filter(x=>x.role==='drums'&&x.kind==='notes').length;
+    addTrack({role:'drums',inst:kit,zone:'pads',gen:true,name:layer?`Drums ${nd+1}`:'Drums',events:g.events,recipe:rec,seed,style:s,ref:artist?artist.name:undefined,desc:g.desc},layer?{}:{replaceRole:'drums'});
+    return `${layer?'A second drum track: ':''}${artist?artist.name+'-style':STYLES[s].name} drums on ${I.name}: ${g.desc}${anew?' (a fresh groove in place of your edited one; Undo brings yours back)':''}`; },
   hats(a){ const kind=HAT_KIND[String(a.pattern||a.value||'8th').toLowerCase()]||String(a.pattern||a.value||'8th').toLowerCase();
     let t=findTrack('drums'); if(t&&!t.gen&&!t.recipe) return ownKept(t); /* drums you played or drew yourself are never replaced (AI-17) */
     if(!t||!t.recipe){ return ACT.add_drums(Object.assign({},a,{hats:kind==='faster'?'16th':kind==='slower'?'quarter':kind})); }
@@ -6425,7 +6427,7 @@ const ACT={
   vary(a){ const t=findTrack(a.track||'drums'); if(!t) return;
     /* "new drums" on a beat Keys made that you edited by hand: a fresh groove in its place, and the reply says your edits went (Undo) (AI-17) */
     const edited=ownDrums(t); if(edited){ t.gen=true; BATCH.editedDrums=true; }
-    if(!t.gen){ songNote(`${t.name} is your own part, so I kept your notes ${/^(sung|hummed)\b/i.test(t.name)?'as you sang them':'as you played them'}. Say “add a new ${ROLE_TXT[t.role]||'part'}” for one of mine next to it.`); BATCH.declined=true; return; }
+    if(!t.gen){ songNote(`${t.name} is your own part, so I kept your notes ${/^(sung|hummed)\b/i.test(t.name)?'as you sang them':'as you played them'}. ${newPartSay(t.role)}`); BATCH.declined=true; return; }
     /* new chords (AI-9): a different progression that fits the melody, which stays as it is; a generated bassline follows the new chords.
        With the user's own melody the chords stop following its notes bar by bar (progLocked), or they would come out the same again. */
     if(t.role==='chords'&&a.progression!==false){ const k=projectKey(), was=chordPlan().plan.slice(0,4).map(c=>c.deg), mood=a.mood||moodSaid(String(LAST_TEXT.text||'').toLowerCase()), p=pickProg(mood);
@@ -6671,7 +6673,29 @@ regenHats.same=false;
    empty steps, never where you erased one. Anything else (simpler, half time, another kick or clap) keeps your drums as they are
    and the reply says so, never a groove listing for a change that didn't happen. */
 const ownDrums=t=>!!(t&&t.role==='drums'&&!t.gen&&t.recipe);
-function ownKept(t){ songNote(t&&t.role==='drums'?'Your drums have your own edits, so I kept them. Say “new drums” for a fresh groove.':`${(t&&t.name)||'That part'} is your own part, so I kept it as it is.`); BATCH.declined=true; }
+function ownKept(t){ songNote(t&&t.role==='drums'?(t.recipe?'Your drums have your own edits, so I kept them. Say “new drums” for a fresh groove.':`${t.name||'Drums'} is your own part, so I kept your notes as you played them. ${newPartSay('drums')}`):`${(t&&t.name)||'That part'} is your own part, so I kept it as it is.`); BATCH.declined=true; }
+/* what to say for one of Keys' parts next to the user's own (AI-17 fix 2: "Say “add a new chords”" was wrong; each phrase really adds one) */
+const newPartSay=role=>`Say “${{drums:'add another drum track',bass:'add a new bassline',chords:'add some more chords',melody:'add a new melody',voice:'add a new vocal'}[role]||'add a new part'}” for one of mine next to it.`;
+/* "add another drum track", "layer more drums", "a second drum track": the only words that put a second Drums track next to one (AI-17 fix 2) */
+const DRUM_LAYER=/\b(layer(?:ed|ing)?|stack|second|2nd|extra|separate|additional)\b(?: [\w'-]+){0,2}? (drums?|drum (?:track|kit|part|loop|beat)|beat)\b|\b(another|one more|a new|new|a second) drum (track|layer|part|kit)\b|\bdrums? (layer|on top)\b|\b(layer|stack)\b(?: [\w'-]+){0,3}? on top\b/;
+const GROOVE_W=/\b(groov(?:y|ier|iest|e)|funk(?:y|ier|iest)|bounc(?:y|ier|iest|e)|more swing)\b/;
+/* add_drums with a Drums track there already (AI-17 fix 2): Keys' untouched drums get a new take on the same track (addTrack replaceRole);
+   drums the user edited or played are never doubled: groove words ("groovier", "funkier", "more bounce") change them through ownGroove
+   (a bit more swing re-timing the off-beat hits, or busier on empty steps), a new artist, style or "new drums" replaces them (Undo brings
+   them back), anything else keeps them with an honest reply. Returns {r} when it handled the request, 'layer' for a second track, else nothing. */
+function drumsGuard(a){
+  const ds=PROJ.tracks.filter(x=>x.role==='drums'&&x.kind==='notes'); if(!ds.length) return;
+  const said=String(LAST_TEXT.text||'').toLowerCase().replace(/[,.!?]+/g,' ');
+  if(a.layer===true||DRUM_LAYER.test(said)) return 'layer';
+  if(ds.some(x=>x.gen)) return;
+  const t=ds[0]; if(!t.recipe) return {r:ownKept(t)};
+  const art=a.ref&&typeof findArtist==='function'?findArtist(a.ref):null, st=pickStyle(a.style), grooveW=GROOVE_W.test(said);
+  const anew=art&&art.name!==t.ref||st&&st!==t.style&&!grooveW&&!(art&&art.name===t.ref)||/\b(new|different|another|fresh|other|change|replace|redo|swap)\b(?: [\w'-]+){0,2}? (drums?|beat|groove|drum beat|drum pattern)\b|\b(drums?|beat|groove) (again|from scratch)\b/.test(said);
+  if(anew){ t.gen=true; BATCH.editedDrums=true; return 'anew'; }
+  const g={type:'groove',track:'drums'}; GROOVE_KEEP.forEach(k=>{ if(a[k]!=null) g[k]=a[k]; }); if(a.hats!=null) g.hats=a.hats;
+  if(grooveW&&g.swing==null&&g.energy==null&&g.change==null){ const sw=+t.recipe.swing||0, off=t.events.some(e=>{ const k=swingStep(e,sw); return k&&k.s%2===1; });
+    if(off&&sw<0.33) g.swing='a bit more'; else g.change=1; }
+  return {r:ownGroove(t,g)}; }
 /* a hit's 16th step under the current swing: a straight step, or an off 16th pushed late by the swing; null when it sits off the grid
    (rolls, 32nds, triplets: they stay where they are). Micro-timing (the drummer feel) is what's left over. */
 function swingStep(e,sw){ const x=(+e.b||0)*4, s0=Math.round(x); let s=s0, off=0, d=Math.abs(x-s0);
