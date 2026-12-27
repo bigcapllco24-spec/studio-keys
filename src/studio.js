@@ -243,7 +243,7 @@ const TAKE={chunks:[],notes:[],open:null,proc:null,part:'melody',
     for(let i=0;i<notes.length-1;i++){ if(notes[i+1].b===notes[i].b){ notes.splice(i+1,1); i--; continue; } if(notes[i].b+notes[i].d>notes[i+1].b) notes[i].d=notes[i+1].b-notes[i].b; }
     notes.forEach(e=>e.d=Math.min(e.d,L-e.b));
     const part=this.part; this.releaseMic(); TAKE_GUIDE=false; refreshTrackGains(); setOrb(ASSIST.listening?'listening':'idle',idleText());
-    if(part==='voice'){ const n=PROJ.tracks.filter(t=>/^Voice note/.test(t.name)).length+1; const at=makeTrack({kind:'audio',role:'voice',inst:null,name:'Voice note '+n,events:[],cyc:0,start:0,trim:0}); PROJ.tracks.push(at); AUD.set(at.id,makeBuf(pcm,sr)); const kept=audStore(at.id,pcm,sr,at.name);
+    if(part==='voice'){ const n=PROJ.tracks.filter(t=>/^Voice note/.test(t.name)).length+1; const at=makeTrack({kind:'audio',role:'voice',inst:null,name:'Voice note '+n,events:[],cyc:0,start:0,trim:0}); PROJ.tracks.push(at); AUD.set(at.id,makeBuf(pcm,sr)); const kept=audStore(at.id,{sr,data:pcm},at.name);
       this.chunks=[]; this.notes=[]; LOOP.state='playing'; saveProject(); renderTracks(); uiLoop(); $('#micStatus').textContent=`Recorded “${at.name}”.`; this.backSong();
       kept.then(ok=>{ $('#micStatus').textContent=ok?`Saved “${at.name}”.`:`“${at.name}” plays now, but this browser couldn’t keep it.`; /* never "Saved" when it wasn't (UX-29) */
         ASSIST.say(ok?`Saved “${at.name}”. It plays with the loop. Say “${ASSIST.name}, turn the voice note into a bassline” to play it on an instrument.`:`Recorded “${at.name}”. It plays with the loop now, but there isn’t enough browser storage to keep it after a reload. Delete old songs in Open song… to make room.`,{chips:[at.name]}); }); return; }

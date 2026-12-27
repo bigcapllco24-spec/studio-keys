@@ -132,7 +132,7 @@ async function importFile(f){
   let buf; try{ buf=await c.decodeAudioData(ab.slice(0)); }catch(e){ toast(`Couldn’t open ${f.name}. Try WAV, MP3, M4A, OGG or a voice-memo file.`); return; }
   const sr=buf.sampleRate, mono=new Float32Array(buf.length); for(let ch=0;ch<buf.numberOfChannels;ch++){ const d=buf.getChannelData(ch); for(let i=0;i<d.length;i++) mono[i]+=d[i]/buf.numberOfChannels; }
   if(!PROJ.tracks.length) setBars(fitBars(buf.duration/spb()));
-  const t=makeTrack({kind:'audio',role:'voice',inst:null,name:base,events:[],start:0,trim:0}); PROJ.tracks.push(t); AUD.set(t.id,makeBuf(mono,sr)); audStore(t.id,mono,sr,base); /* says so when it can't be kept (UX-29) */
+  const t=makeTrack({kind:'audio',role:'voice',inst:null,name:base,events:[],start:0,trim:0}); PROJ.tracks.push(t); AUD.set(t.id,makeBuf(mono,sr)); audStore(t.id,{sr,data:mono},base); /* says so when it can't be kept (UX-29) */
   if(LOOP.state==='empty') LOOP.state='stopped'; saveProject(); renderTracks(); uiLoop();
   const over=buf.duration>PROJ.bars*4*spb()+0.05;
   toast(`Added “${base}” (${buf.duration.toFixed(1)} s)${over?`. ${PROJ.bars===1?'Only the first bar plays':`Only the first ${PROJ.bars} bars play`}; add bars to hear more`:''}. Use “Turn into notes” to play it on an instrument.`);

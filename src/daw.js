@@ -99,7 +99,7 @@ function selAction(a,btn){
   if(a==='clear'){ SEL.clear(); renderTracks(); }
 }
 function duplicateTrack(id){ const t=PROJ.tracks.find(x=>x.id===id); if(!t) return; const c=makeTrack(Object.assign(serialize(t),{id:undefined,name:t.name+' copy',solo:false})); c.id='t'+Date.now().toString(36)+Math.floor(Math.random()*1e4); c.color=TRACK_COLORS[PROJ.tracks.length%TRACK_COLORS.length]; songCopyParts(t.id,c.id);
-  if(t.kind==='audio'&&AUD.has(t.id)){ AUD.set(c.id,AUD.get(t.id)); const d=AUD.get(t.id).getChannelData(0); audStore(c.id,new Float32Array(d),AUD.get(t.id).sampleRate,c.name); }
+  if(t.kind==='audio'&&AUD.has(t.id)){ AUD.set(c.id,AUD.get(t.id)); const d=AUD.get(t.id).getChannelData(0); audStore(c.id,{sr:AUD.get(t.id).sampleRate,data:new Float32Array(d)},c.name); }
   PROJ.tracks.splice(PROJ.tracks.indexOf(t)+1,0,c); saveProject(); renderTracks(); toast(`Duplicated “${t.name}”`); }
 function togglePreview(id,add){
   const cur=new Set(PREVIEW||[]);
@@ -326,12 +326,12 @@ async function saveNamed(quiet){
   catch(e){ SAVE_FAIL=(e&&e.message)||'storage is blocked'; if(PROJ.id===key) $('#saveState').textContent='Not saved'; if(!quiet) toast('Couldn’t save in this browser: '+SAVE_FAIL); return false; }
 }
 async function loadAudioFor(p){ for(const t of p.tracks){ if(t.kind==='audio' && !AUD.has(t.id)){ let r=null; try{ r=await IDB.get('aud:'+t.id,'audio'); }catch(e){}
-  if(r&&r.data){ AUD.set(t.id,makeBuf(r.data,r.sr)); AUD_MISSING.delete(t.id); } else AUD_MISSING.add(t.id); } } } /* not in storage: the lane says "Recording missing" (UX-29) */
+  if(r&&r.data){ AUD.set(t.id,makeBuf(r.data,r.sr,r.dataR)); AUD_MISSING.delete(t.id); } else AUD_MISSING.add(t.id); } } } /* not in storage: the lane says "Recording missing" (UX-29) */
 /* voice-note audio is stored on its own ('aud:'+track id, UX-29). When a write fails (storage full) the audio stays in AUD so it plays
    this session, the next save tries again, and the header and the assistant (SAVE_FAIL) never say "Saved" meanwhile */
 const AUD_PENDING=new Map(), AUD_MISSING=new Set(); /* id → true when the browser said its storage is full */
 const audFull=e=>!!e&&(e.name==='QuotaExceededError'||/quota/i.test(e.message||''));
-function audStore(id,data,sr,name){ return IDB.put('aud:'+id,{sr,data},'audio').then(()=>{ AUD_PENDING.delete(id); AUD_MISSING.delete(id); return true; },
+function audStore(id,rec,name){ return IDB.put('aud:'+id,rec,'audio').then(()=>{ AUD_PENDING.delete(id); AUD_MISSING.delete(id); return true; },
   e=>{ AUD_PENDING.set(id,audFull(e)); AUD_MISSING.delete(id); audHeader(); audToast([name],audFull(e)); return false; }); }
 /* the open song's recordings that aren't stored (still playing from memory) */
 function audHere(){ const t=PROJ.tracks.filter(t=>t.kind==='audio'&&AUD_PENDING.has(t.id)&&AUD.has(t.id)); return {names:t.map(x=>x.name),full:t.some(x=>AUD_PENDING.get(x.id))}; }
@@ -342,7 +342,8 @@ function audHeader(){ const {names,full}=audHere(); if(!names.length) return nul
 function audToast(n,full){ toast(audMsg(n,full)); clearTimeout(toastTimer); toastTimer=setTimeout(()=>$('#toast').classList.remove('show'),8000); } /* stays longer than a normal toast */
 async function audRetry(tracks){ const kept=[];
   for(const t of tracks||[]){ if(t.kind!=='audio'||!AUD_PENDING.has(t.id)||!AUD.has(t.id)) continue; const b=AUD.get(t.id);
-    try{ await IDB.put('aud:'+t.id,{sr:b.sampleRate,data:b.getChannelData(0)},'audio'); const was=AUD_PENDING.get(t.id); AUD_PENDING.delete(t.id); if(was) kept.push(t.name); }catch(e){ AUD_PENDING.set(t.id,audFull(e)); } }
+    const rec={sr:b.sampleRate,data:b.getChannelData(0)}; if(b.numberOfChannels>1) rec.dataR=b.getChannelData(1); /* stereo records (SE-6) */
+    try{ await IDB.put('aud:'+t.id,rec,'audio'); const was=AUD_PENDING.get(t.id); AUD_PENDING.delete(t.id); if(was) kept.push(t.name); }catch(e){ AUD_PENDING.set(t.id,audFull(e)); } }
   if(kept.length) toast(`There’s room now: ${audList(kept)} ${kept.length>1?'are':'is'} kept`); }
 /* deleting a song frees its recordings, but only those no other saved song and not the open song uses ("Save a copy" shares them).
    Old leftovers are never swept here. A freed recording still in memory is stored again if Undo brings its track back */
