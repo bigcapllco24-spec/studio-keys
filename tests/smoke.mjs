@@ -423,6 +423,34 @@ try {
     await openSongs(); for (let i = 0; i < 2; i++) { document.querySelector(`[data-pdel="${k}"]`).click(); await W(150); } $('#projModal').hidden = true;
     await saveNamed(true); const quiet = await has(); await saveNamed(false); const saved = await has(); return { quiet, saved, hdr: $('#saveState').textContent, flag: store.get('detached', null) }; });
   ok('Save after deleting the open song saves it again', !sd.quiet && sd.saved && /^Saved/.test(sd.hdr) && !sd.flag, JSON.stringify(sd));
+  // UX-29: a voice note that can't be stored says so, the header and the assistant never say "Saved", the next save retries;
+  // a recording missing after a reload says so on its lane; deleting a song frees its recordings unless another song shares them (Save a copy)
+  const ux29 = () => { window.__wav = (secs, name) => { const sr = 44100, n = Math.round(sr * secs), ab = new ArrayBuffer(44 + n * 2), v = new DataView(ab), w = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+    w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, sr, true); v.setUint32(28, sr * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n * 2, true);
+    for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.round(Math.sin(i * 0.05) * 8000), true); return new File([ab], name + '.wav', { type: 'audio/wav' }); };
+    window.__put = IDB.put; window.__full = on => { IDB.put = on ? (k, v, st) => st === 'audio' ? Promise.reject(new DOMException('The quota has been exceeded.', 'QuotaExceededError')) : window.__put.call(IDB, k, v, st) : window.__put; }; };
+  await E(ux29);
+  const sf = await E(async () => { const W = ms => new Promise(r => setTimeout(r, ms)), R = {};
+    await newSong('Smoke storage full'); runActions([{ type: 'add_drums', style: 'house', seed: 5290 }]); loopStop(); await saveNamed(true);
+    __full(true); await importFile(__wav(1, 'smk-hum')); await W(2300); const id = PROJ.tracks.find(t => t.name === 'smk-hum').id;
+    R.toast = $('#toast').textContent; R.hdr = $('#saveState').textContent; R.fail = SAVE_FAIL; R.say = ACT.save({}); await W(300); R.hdr2 = $('#saveState').textContent; R.plays = AUD.has(id);
+    __full(false); await saveNamed(true); R.after = $('#saveState').textContent; R.stored = !!(await IDB.get('aud:' + id, 'audio')); R.failAfter = SAVE_FAIL;
+    __full(true); await importFile(__wav(1, 'smk-lost')); await W(300); await saveNamed(true); R.lostHdr = $('#saveState').textContent; __full(false); R.song = PROJ.id; R.n = PROJ.tracks.length; return R; });
+  ok('a voice note that can\'t be stored: long toast, header "Storage full", assistant doesn\'t say "Saved"; the next save stores it', /^Not enough browser storage to keep “smk-hum”/.test(sf.toast) && sf.hdr === 'Storage full' && sf.hdr2 === 'Storage full' && /not enough browser storage/.test(sf.fail) && !/^Saved/.test(sf.say) && sf.plays && /^Saved/.test(sf.after) && sf.stored && !sf.failAfter && sf.lostHdr === 'Storage full', JSON.stringify(sf));
+  await p.reload({ waitUntil: 'load', timeout: 60000 }); await W(1500);
+  await p.waitForFunction(() => { const s = document.querySelector('#saveState'); return s && /New song/.test(s.textContent); }, { timeout: 15000 }).catch(() => {});
+  const mr = await E(async (key, n) => { let r = null; for (let i = 0; i < 30; i++) { try { r = await IDB.get(key, 'projects'); } catch (e) {} if (r) break; await new Promise(q => setTimeout(q, 500)); }
+    await loadNamed(key); const t = name => PROJ.tracks.find(x => x.name === name) || {};
+    return { n: PROJ.tracks.length === n, hum: AUD.has(t('smk-hum').id), lost: !AUD.has(t('smk-lost').id) && AUD_MISSING.has(t('smk-lost').id), hdr: $('#saveState').textContent }; }, sf.song, sf.n);
+  ok('after a reload a voice note whose recording wasn\'t kept says "Recording missing" (the track stays)', mr.n && mr.hum && mr.lost, JSON.stringify(mr));
+  await E(ux29); // the reload above cleared the helpers
+  const dl = await E(async () => { const W = ms => new Promise(r => setTimeout(r, ms)), has = async id => !!(await IDB.get('aud:' + id, 'audio')), R = {};
+    const del = async k => { await openSongs(); for (let i = 0; i < 2; i++) { document.querySelector(`[data-pdel="${k}"]`).click(); await W(200); } $('#projModal').hidden = true; await W(200); };
+    await newSong('Smoke memo song'); await importFile(__wav(1, 'smk-memo')); await W(300); await saveNamed(true); const a = PROJ.id, ma = PROJ.tracks[0].id;
+    await newSong('Smoke shared'); await importFile(__wav(1, 'smk-shared')); await W(300); await saveNamed(true); const o = PROJ.id, mb = PROJ.tracks[0].id; await saveCopy(); await W(300); const c = PROJ.id;
+    await newSong('Smoke other'); runActions([{ type: 'add_drums', style: 'house', seed: 5291 }]); loopStop(); await saveNamed(true);
+    R.a0 = await has(ma); await del(a); R.a1 = await has(ma); await del(o); R.sharedKept = await has(mb); await del(c); R.sharedFreed = !(await has(mb)); return R; });
+  ok('deleting a song deletes its voice-note audio; a memo shared with a "Save a copy" song stays until both are deleted', dl.a0 && !dl.a1 && dl.sharedKept && dl.sharedFreed, JSON.stringify(dl));
 } catch (e) { ok('test run', false, e.message); }
 ok('no page errors', !errs.length, errs.slice(0, 3).join(' | '));
 await b.close();
