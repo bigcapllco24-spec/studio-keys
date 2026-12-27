@@ -4696,9 +4696,9 @@ async function saveNamed(quiet,force){
   const key=PROJ.id, rec={key,name:PROJ.name,bpm:CTRL.bpm,bars:PROJ.bars,song:songArranged()?songLenText():null,tracks:PROJ.tracks.length,savedAt:Date.now(),proj:Object.assign(serialize(PROJ),{bpm:CTRL.bpm})};
   if(quiet&&!rec.tracks){ let ex=SONG_WAIT.get(key)||null; if(!ex) try{ ex=await IDB.get(key,'projects'); }catch(e){} if(!ex) return false; } /* an untouched new song doesn't go into the list */
   /* the small song record first: a failed multi-MB recording write makes Chrome count it against the quota for a few seconds (UX-29 fix 1) */
-  SONG_WAIT.delete(key); /* before the write, so an older waiting copy can't land after this one */
+  songWaitDel(key); /* before the write, so an older waiting copy can't land after this one */
   try{ await IDB.put(key,rec,'projects'); SAVE_FAIL=''; }
-  catch(e){ const full=audFull(e); SONG_WAIT.set(key,rec); songWaitRetry(); /* kept in memory and written as soon as it fits */
+  catch(e){ const full=audFull(e); songWaitSet(key,rec); songWaitRetry(); /* kept in memory and written as soon as it fits */
     SAVE_FAIL=full?'not enough browser storage':(e&&e.message)||'storage is blocked';
     if(PROJ.id===key){ const st=$('#saveState'); st.textContent=full?'Storage full':'Not saved'; st.title=full?'Your latest changes aren’t saved yet: browser storage is full. Delete old songs in Open song… to make room.':'This browser couldn’t save: '+SAVE_FAIL; }
     if(!quiet) toast(full?`Couldn’t save “${rec.name}”: browser storage is full. Delete old songs in Open song… to make room.`:'Couldn’t save in this browser: '+SAVE_FAIL); return false; }
@@ -4713,9 +4713,17 @@ function hdrSaved(at){ const st=$('#saveState'), n=PROJ.tracks.filter(t=>t.kind=
 /* song records that couldn't be written because storage was full for a moment: tried again every 3 s for about 30 s, and used when
    the song is opened again meanwhile, so leaving a song never drops its last changes without a word */
 const SONG_WAIT=new Map(); let songWaitT=0, songWaitN=0;
+/* also kept in localStorage (song data only, never audio), so closing the page can't lose them; put back on the next load (fix 2) */
+function songWaitKeep(){ const o={}; SONG_WAIT.forEach((r,k)=>{ o[k]=Object.assign({},r,{warned:undefined,lost:undefined}); }); store.set('songWait',SONG_WAIT.size?o:null); }
+function songWaitSet(key,rec){ SONG_WAIT.set(key,rec); songWaitKeep(); }
+function songWaitDel(key){ if(SONG_WAIT.delete(key)) songWaitKeep(); }
+async function songWaitRestore(){ const o=store.get('songWait',null); if(!o||typeof o!=='object') return;
+  for(const k of Object.keys(o)){ const r=o[k]; if(!r||!r.proj||SONG_WAIT.has(k)) continue; let ex=null; try{ ex=await IDB.get(k,'projects'); }catch(e){}
+    if(ex&&ex.savedAt>=r.savedAt) continue; SONG_WAIT.set(k,r); } songWaitKeep(); if(SONG_WAIT.size){ songWaitN=0; clearTimeout(songWaitT); songWaitRun(); } } /* try at once, then every 3 s */
 function songWaitRetry(){ songWaitN=0; if(!songWaitT) songWaitT=setTimeout(songWaitRun,3000); }
 async function songWaitRun(){ songWaitT=0; songWaitN++;
-  for(const [key,rec] of [...SONG_WAIT]){ if(SONG_WAIT.get(key)!==rec) continue; try{ await IDB.put(key,rec,'projects'); if(SONG_WAIT.get(key)!==rec) continue; SONG_WAIT.delete(key);
+  for(const [key,rec] of [...SONG_WAIT]){ if(SONG_WAIT.get(key)!==rec) continue; try{ let ex=null; try{ ex=await IDB.get(key,'projects'); }catch(e){}
+      if(!(ex&&ex.savedAt>rec.savedAt)) await IDB.put(key,rec,'projects'); /* a newer save already landed: nothing to write */ if(SONG_WAIT.get(key)!==rec) continue; songWaitDel(key);
       if(key===PROJ.id){ SAVE_FAIL=''; if(!audHeader()) hdrSaved(rec.savedAt); } else if(rec.warned) toast(`Your last changes to “${rec.name}” are saved now`); }
     catch(e){ if(songWaitN>=10&&key!==PROJ.id&&!rec.lost){ rec.lost=true; audToastText(`Your last changes to “${rec.name}” couldn’t be saved: browser storage is full. They come back if you open it again before closing the page.`); } } }
   if(SONG_WAIT.size&&songWaitN<10) songWaitT=setTimeout(songWaitRun,3000); }
@@ -4754,7 +4762,7 @@ async function audFreeFor(rec){ const ids=((rec&&rec.proj&&rec.proj.tracks)||[])
   const ls=store.get('project',null); if(ls&&ls.id!==rec.key) add(ls.tracks);
   let n=0; for(const id of ids){ if(used.has(id)) continue; try{ await IDB.del('aud:'+id,'audio'); n++; if(AUD.has(id)) AUD_PENDING.set(id,false); }catch(e){} } return n; }
 async function loadNamed(key){ clearTimeout(projAutoT); const left=PROJ.id; await saveNamed(true); /* keep the last edits of the song you leave */ let r=SONG_WAIT.get(key)||null; if(!r) try{ r=await IDB.get(key,'projects'); }catch(e){} if(!r) return; loopStop(); PREVIEW=null; closeEditor(); PROJ=migrateSong(dropTakeVoices(Object.assign(newProject(),r.proj))); songViewLoad(); SONG.ver++; if(r.proj.bpm) setTempo(r.proj.bpm); await loadAudioFor(PROJ); preloadTracks(); LOOP.state=PROJ.tracks.length?'stopped':'empty'; store.set('project',serialize(PROJ)); renderTracks(); uiLoop();
-  if(typeof undoReset==='function') undoReset(); SAVE_FAIL=''; hdrSaved(r.savedAt); if(SONG_WAIT.has(key)){ SAVE_FAIL='not enough browser storage'; $('#saveState').textContent='Storage full'; $('#saveState').title='Your latest changes aren’t saved yet: browser storage is full. Delete old songs in Open song… to make room.'; } audHeader(); toast(`Opened “${PROJ.name}”`); songLeaveWarn(left); }
+  if(typeof undoReset==='function') undoReset(); SAVE_FAIL=''; hdrSaved(r.savedAt); if(SONG_WAIT.has(key)){ songWaitRetry(); SAVE_FAIL='not enough browser storage'; $('#saveState').textContent='Storage full'; $('#saveState').title='Your latest changes aren’t saved yet: browser storage is full. Delete old songs in Open song… to make room.'; } audHeader(); toast(`Opened “${PROJ.name}”`); songLeaveWarn(left); }
 /* "Saved 2:41 PM" today, "Saved 12 Nov" before */
 function savedLabel(at){ if(!at) return ''; const d=new Date(at), today=new Date().toDateString()===d.toDateString();
   return 'Saved '+(today?d.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}):d.toLocaleDateString([], {day:'numeric',month:'short'})); }
@@ -4770,7 +4778,7 @@ async function openSongs(){
 $('#projModal').addEventListener('click',async e=>{
   if(e.target===$('#projModal')||e.target.closest('#projClose')){ $('#projModal').hidden=true; return; }
   const o=e.target.closest('[data-open]'); if(o){ $('#projModal').hidden=true; if(o.dataset.open!==PROJ.id) await loadNamed(o.dataset.open); return; }
-  const d=e.target.closest('[data-pdel]'); if(d){ if(!d.dataset.armed){ d.dataset.armed='1'; d.textContent='Confirm delete'; return; } const k=d.dataset.pdel, cur=k===PROJ.id; if(cur) clearTimeout(projAutoT); let gone=SONG_WAIT.get(k)||null, ok=true; SONG_WAIT.delete(k); if(!gone) try{ gone=await IDB.get(k,'projects'); }catch(e){} await IDB.del(k,'projects').catch(()=>{ ok=false; });
+  const d=e.target.closest('[data-pdel]'); if(d){ if(!d.dataset.armed){ d.dataset.armed='1'; d.textContent='Confirm delete'; return; } const k=d.dataset.pdel, cur=k===PROJ.id; if(cur) clearTimeout(projAutoT); let gone=SONG_WAIT.get(k)||null, ok=true; songWaitDel(k); if(!gone) try{ gone=await IDB.get(k,'projects'); }catch(e){} await IDB.del(k,'projects').catch(()=>{ ok=false; });
     const freed=ok&&gone?await audFreeFor(gone):0; /* its recordings go too, unless another song uses them (UX-29) */
     if(cur&&k===PROJ.id){ DETACH={id:k,snap:snapState()}; store.set('detached',k); $('#saveState').textContent='Not saved';
       toast(`Deleted “${PROJ.name}”. It stays open here and saves again only if you change it.`); }
@@ -6662,7 +6670,7 @@ setVolume(CTRL.volume); setCurve(CTRL.curve); setTranspose(CTRL.transpose); $('#
 $('#padCh').value=String(padCh());
 migrateSong(PROJ); songViewLoad(); renderRack(); applyLayout(); renderFx(); renderProfile(); renderMaps(); renderMixer(); renderTracks(); uiLoop(); drawWave(); drawRoll(0);
 loadSet('piano').catch(()=>{}); [zoneInst('keys'),zoneInst('pads')].forEach(I=>{ if(I.set) loadSet(I.set,loadOpts(I.set)).catch(()=>{}); });
-preloadTracks(); loadAudioFor(PROJ).then(()=>drawRolls()); detectEngine(); keepLastSong();
+preloadTracks(); loadAudioFor(PROJ).then(()=>drawRolls()); detectEngine(); keepLastSong(); songWaitRestore(); /* song saves that didn't fit before the page closed (UX-29) */
 loadCustom();
 initMIDI(false);
 let rsz=0; window.addEventListener('resize',()=>{ clearTimeout(rsz); rsz=setTimeout(()=>{ drawWave(); drawIso(); drawHarm(); drawRolls(); drawRuler(); if(ED.tid) drawEditor(); drawRoll((performance.now()-MIC.t0)/1000); },120); });
