@@ -463,6 +463,20 @@ try {
     await newSong('Smoke after wait'); R.leave = $('#toast').textContent; R.newHdr = $('#saveState').textContent; R.newTitle = $('#saveState').title; R.newFail = SAVE_FAIL;
     IDB.put = put; await W(3800); const r = await IDB.get(key, 'projects'); R.kept = !!r && r.proj.tracks.some(t => t.role === 'bass'); R.saved = $('#toast').textContent; return R; });
   ok('a song save that hits full storage: "Storage full", leaving says so, the changes are written a few seconds later; New song starts clean', sgw.hdr === 'Storage full' && sgw.fail === 'not enough browser storage' && /^Your last changes to “Smoke song wait” couldn’t be saved yet: browser storage is full/.test(sgw.leave) && sgw.newHdr === 'New song' && !sgw.newTitle && !sgw.newFail && sgw.kept && /are saved now/.test(sgw.saved), JSON.stringify(sgw));
+  // UX-29 fix 2: a song save still waiting when the page closes is kept in localStorage and written on the next load;
+  // reopening a waiting song after its retries stopped tries again without an edit
+  const wr = await E(async () => { const W = ms => new Promise(r => setTimeout(r, ms)), put = IDB.put, R = {};
+    IDB.put = (k, v, st) => st === 'projects' ? Promise.reject(new DOMException('', 'QuotaExceededError')) : put.call(IDB, k, v, st);
+    await newSong('Smoke reopen wait'); runActions([{ type: 'add_drums', style: 'house', seed: 5294 }]); loopStop(); await saveNamed(true); const k1 = PROJ.id;
+    await newSong('Smoke close wait'); runActions([{ type: 'add_chords', seed: 5295 }]); loopStop(); await saveNamed(true); const k2 = PROJ.id;
+    await newSong('Smoke after close'); songWaitN = 10; clearTimeout(songWaitT); songWaitT = 0; /* retries "stopped"; room is back, except for the second song until the page closes */
+    IDB.put = (k, v, st) => st === 'projects' && k === k2 ? Promise.reject(new DOMException('', 'QuotaExceededError')) : put.call(IDB, k, v, st);
+    await loadNamed(k1); await W(3800); R.reopened = !!(await IDB.get(k1, 'projects')); R.hdr = $('#saveState').textContent;
+    clearTimeout(songWaitT); songWaitT = 0; R.kept = Object.keys(store.get('songWait', {}) || {}).includes(k2) && !(await IDB.get(k2, 'projects')); return Object.assign(R, { k2 }); });
+  await p.reload({ waitUntil: 'load', timeout: 60000 }); await W(3000);
+  const wr2 = await E(async k => { let r = null, err = ''; for (let i = 0; i < 40 && !r; i++) { try { r = await IDB.get(k, 'projects'); } catch (e) { err = e.name + ' ' + e.message; } if (!r) await new Promise(q => setTimeout(q, 500)); }
+    return { landed: !!r && r.proj.tracks.some(t => t.role === 'chords'), cleared: !store.get('songWait', null), rec: r ? r.name + ':' + r.proj.tracks.map(t => t.role).join('+') : null, err, n: (await IDB.all('projects')).length, wait: [...SONG_WAIT.keys()] }; }, wr.k2);
+  ok('a waiting song save survives closing the page (written on the next load) and reopening a waiting song saves it without an edit', wr.reopened && /^Saved/.test(wr.hdr) && wr.kept && wr2.landed && wr2.cleared, JSON.stringify([wr, wr2]));
 } catch (e) { ok('test run', false, e.message); }
 ok('no page errors', !errs.length, errs.slice(0, 3).join(' | '));
 await b.close();
