@@ -4,7 +4,8 @@ const IDB={db:null,
   open(){ if(this.db) return Promise.resolve(this.db); return new Promise((res,rej)=>{ try{ const rq=indexedDB.open('studio-keys',2);
     rq.onupgradeneeded=()=>{ const db=rq.result; ['samples','audio','projects'].forEach(n=>{ if(!db.objectStoreNames.contains(n)) db.createObjectStore(n); }); };
     rq.onsuccess=()=>{ this.db=rq.result; res(this.db); }; rq.onerror=()=>rej(rq.error); }catch(e){ rej(e); } }); },
-  async tx(store,mode,fn){ const db=await this.open(); return new Promise((res,rej)=>{ const t=db.transaction(store,mode), st=t.objectStore(store), r=fn(st); t.oncomplete=()=>res(r&&r.result); t.onerror=()=>rej(t.error); }); },
+  async tx(store,mode,fn){ const db=await this.open(); return new Promise((res,rej)=>{ const t=db.transaction(store,mode), st=t.objectStore(store), r=fn(st); t.oncomplete=()=>res(r&&r.result); t.onerror=()=>rej(t.error);
+    t.onabort=()=>rej(t.error||new Error('storage write cancelled')); }); }, /* a full disk aborts the write without an error event (UX-29: it waited forever) */
   put(k,v,store='samples'){ return this.tx(store,'readwrite',s=>s.put(v,k)); }, get(k,store='samples'){ return this.tx(store,'readonly',s=>s.get(k)); },
   del(k,store='samples'){ return this.tx(store,'readwrite',s=>s.delete(k)); }, all(store){ return this.tx(store,'readonly',s=>s.getAll()); }
 };

@@ -61,7 +61,7 @@ function drawRolls(){
     g.fillStyle=t.color+'14'; g.fillRect(0,0,w,h);
     for(let b=0;b<=L;b++){ g.fillStyle=b%4===0?mut+'66':line; g.fillRect(Math.min(w-1,b/L*w),0,1,h); }
     g.fillStyle=t.color;
-    if(t.kind==='audio'){ const buf=AUD.get(t.id); if(!buf){ g.fillStyle=mut; g.font='11px '+cssVar('--mono'); g.fillText('loading audio…',6,h/2); return; }
+    if(t.kind==='audio'){ const buf=AUD.get(t.id); if(!buf){ g.fillStyle=mut; g.font='11px '+cssVar('--mono'); g.fillText(AUD_MISSING.has(t.id)?'Recording missing: this browser didn’t keep it':'loading audio…',6,h/2); return; }
       const d=buf.getChannelData(0), sr=buf.sampleRate, pxPerSec=w/(L*spb()), x0=(t.start||0)/L*w, off=Math.floor((t.trim||0)*sr), per=Math.max(1,Math.floor(sr/pxPerSec)), secW=(buf.duration-(t.trim||0))*pxPerSec;
       g.fillStyle=t.color+'22'; g.fillRect(x0,2,Math.min(w-x0,secW),h-4); g.fillStyle=t.color;
       for(let x=0;x<Math.min(w-x0,secW);x++){ let m=0; for(let i=off+x*per;i<off+(x+1)*per&&i<d.length;i+=4) m=Math.max(m,Math.abs(d[i])); g.fillRect(x0+x,h/2-m*h*0.45,1,Math.max(1,m*h*0.9)); }
@@ -99,7 +99,7 @@ function selAction(a,btn){
   if(a==='clear'){ SEL.clear(); renderTracks(); }
 }
 function duplicateTrack(id){ const t=PROJ.tracks.find(x=>x.id===id); if(!t) return; const c=makeTrack(Object.assign(serialize(t),{id:undefined,name:t.name+' copy',solo:false})); c.id='t'+Date.now().toString(36)+Math.floor(Math.random()*1e4); c.color=TRACK_COLORS[PROJ.tracks.length%TRACK_COLORS.length]; songCopyParts(t.id,c.id);
-  if(t.kind==='audio'&&AUD.has(t.id)){ AUD.set(c.id,AUD.get(t.id)); const d=AUD.get(t.id).getChannelData(0); IDB.put('aud:'+c.id,{sr:AUD.get(t.id).sampleRate,data:new Float32Array(d)},'audio').catch(()=>{}); }
+  if(t.kind==='audio'&&AUD.has(t.id)){ AUD.set(c.id,AUD.get(t.id)); const d=AUD.get(t.id).getChannelData(0); audStore(c.id,new Float32Array(d),AUD.get(t.id).sampleRate,c.name); }
   PROJ.tracks.splice(PROJ.tracks.indexOf(t)+1,0,c); saveProject(); renderTracks(); toast(`Duplicated “${t.name}”`); }
 function togglePreview(id,add){
   const cur=new Set(PREVIEW||[]);
@@ -319,13 +319,40 @@ async function saveNamed(quiet){
   /* the record is taken now, before any wait, so it can't pick up a song opened or copied meanwhile */
   const key=PROJ.id, rec={key,name:PROJ.name,bpm:CTRL.bpm,bars:PROJ.bars,song:songArranged()?songLenText():null,tracks:PROJ.tracks.length,savedAt:Date.now(),proj:Object.assign(serialize(PROJ),{bpm:CTRL.bpm})};
   if(quiet&&!rec.tracks){ let ex=null; try{ ex=await IDB.get(key,'projects'); }catch(e){} if(!ex) return false; } /* an untouched new song doesn't go into the list */
+  await audRetry(rec.proj.tracks); /* recordings that didn't fit last time are tried again with every save (UX-29) */
   try{ await IDB.put(key,rec,'projects'); SAVE_FAIL=''; if(PROJ.id!==key) return true;
-    $('#saveState').textContent='Saved '+new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}); if(!quiet) toast(`Saved “${rec.name}”`); return true; }
+    { const a=audHeader(); if(a){ if(!quiet) audToast(a.names,a.full); return true; } } /* the song is kept, a recording isn't: never "Saved" */
+    $('#saveState').title=''; $('#saveState').textContent='Saved '+new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}); if(!quiet) toast(`Saved “${rec.name}”`); return true; }
   catch(e){ SAVE_FAIL=(e&&e.message)||'storage is blocked'; if(PROJ.id===key) $('#saveState').textContent='Not saved'; if(!quiet) toast('Couldn’t save in this browser: '+SAVE_FAIL); return false; }
 }
-async function loadAudioFor(p){ for(const t of p.tracks){ if(t.kind==='audio' && !AUD.has(t.id)){ try{ const r=await IDB.get('aud:'+t.id,'audio'); if(r) AUD.set(t.id,makeBuf(r.data,r.sr)); }catch(e){} } } }
+async function loadAudioFor(p){ for(const t of p.tracks){ if(t.kind==='audio' && !AUD.has(t.id)){ let r=null; try{ r=await IDB.get('aud:'+t.id,'audio'); }catch(e){}
+  if(r&&r.data){ AUD.set(t.id,makeBuf(r.data,r.sr)); AUD_MISSING.delete(t.id); } else AUD_MISSING.add(t.id); } } } /* not in storage: the lane says "Recording missing" (UX-29) */
+/* voice-note audio is stored on its own ('aud:'+track id, UX-29). When a write fails (storage full) the audio stays in AUD so it plays
+   this session, the next save tries again, and the header and the assistant (SAVE_FAIL) never say "Saved" meanwhile */
+const AUD_PENDING=new Map(), AUD_MISSING=new Set(); /* id → true when the browser said its storage is full */
+const audFull=e=>!!e&&(e.name==='QuotaExceededError'||/quota/i.test(e.message||''));
+function audStore(id,data,sr,name){ return IDB.put('aud:'+id,{sr,data},'audio').then(()=>{ AUD_PENDING.delete(id); AUD_MISSING.delete(id); return true; },
+  e=>{ AUD_PENDING.set(id,audFull(e)); AUD_MISSING.delete(id); audHeader(); audToast([name],audFull(e)); return false; }); }
+/* the open song's recordings that aren't stored (still playing from memory) */
+function audHere(){ const t=PROJ.tracks.filter(t=>t.kind==='audio'&&AUD_PENDING.has(t.id)&&AUD.has(t.id)); return {names:t.map(x=>x.name),full:t.some(x=>AUD_PENDING.get(x.id))}; }
+const audList=n=>n.length>1?n.length+' recordings':'“'+n[0]+'”';
+const audMsg=(n,full)=>`${full?'Not enough browser storage to keep':'This browser couldn’t keep'} ${audList(n)}. It plays now, but it will be gone after a reload. Delete old songs in Open song… to make room.`;
+function audHeader(){ const {names,full}=audHere(); if(!names.length) return null; const s=$('#saveState');
+  SAVE_FAIL=(full?'not enough browser storage to keep ':'this browser couldn’t keep ')+audList(names); s.textContent=full?'Storage full':'Not saved'; s.title=audMsg(names,full); return {names,full}; }
+function audToast(n,full){ toast(audMsg(n,full)); clearTimeout(toastTimer); toastTimer=setTimeout(()=>$('#toast').classList.remove('show'),8000); } /* stays longer than a normal toast */
+async function audRetry(tracks){ const kept=[];
+  for(const t of tracks||[]){ if(t.kind!=='audio'||!AUD_PENDING.has(t.id)||!AUD.has(t.id)) continue; const b=AUD.get(t.id);
+    try{ await IDB.put('aud:'+t.id,{sr:b.sampleRate,data:b.getChannelData(0)},'audio'); const was=AUD_PENDING.get(t.id); AUD_PENDING.delete(t.id); if(was) kept.push(t.name); }catch(e){ AUD_PENDING.set(t.id,audFull(e)); } }
+  if(kept.length) toast(`There’s room now: ${audList(kept)} ${kept.length>1?'are':'is'} kept`); }
+/* deleting a song frees its recordings, but only those no other saved song and not the open song uses ("Save a copy" shares them).
+   Old leftovers are never swept here. A freed recording still in memory is stored again if Undo brings its track back */
+async function audFreeFor(rec){ const ids=((rec&&rec.proj&&rec.proj.tracks)||[]).filter(t=>t.kind==='audio').map(t=>t.id); if(!ids.length) return 0;
+  let list; try{ list=await IDB.all('projects'); }catch(e){ return 0; }
+  const used=new Set(), add=tr=>(tr||[]).forEach(t=>used.add(t.id)); list.forEach(p=>{ if(p.key!==rec.key) add(p.proj&&p.proj.tracks); }); add(PROJ.tracks);
+  const ls=store.get('project',null); if(ls&&ls.id!==rec.key) add(ls.tracks);
+  let n=0; for(const id of ids){ if(used.has(id)) continue; try{ await IDB.del('aud:'+id,'audio'); n++; if(AUD.has(id)) AUD_PENDING.set(id,false); }catch(e){} } return n; }
 async function loadNamed(key){ clearTimeout(projAutoT); await saveNamed(true); /* keep the last edits of the song you leave */ let r=null; try{ r=await IDB.get(key,'projects'); }catch(e){} if(!r) return; loopStop(); PREVIEW=null; closeEditor(); PROJ=migrateSong(dropTakeVoices(Object.assign(newProject(),r.proj))); songViewLoad(); SONG.ver++; if(r.proj.bpm) setTempo(r.proj.bpm); await loadAudioFor(PROJ); preloadTracks(); LOOP.state=PROJ.tracks.length?'stopped':'empty'; store.set('project',serialize(PROJ)); renderTracks(); uiLoop();
-  if(typeof undoReset==='function') undoReset(); $('#saveState').textContent=savedLabel(r.savedAt); toast(`Opened “${PROJ.name}”`); }
+  if(typeof undoReset==='function') undoReset(); $('#saveState').title=''; $('#saveState').textContent=savedLabel(r.savedAt); audHeader(); toast(`Opened “${PROJ.name}”`); }
 /* "Saved 2:41 PM" today, "Saved 12 Nov" before */
 function savedLabel(at){ if(!at) return ''; const d=new Date(at), today=new Date().toDateString()===d.toDateString();
   return 'Saved '+(today?d.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}):d.toLocaleDateString([], {day:'numeric',month:'short'})); }
@@ -341,9 +368,12 @@ async function openSongs(){
 $('#projModal').addEventListener('click',async e=>{
   if(e.target===$('#projModal')||e.target.closest('#projClose')){ $('#projModal').hidden=true; return; }
   const o=e.target.closest('[data-open]'); if(o){ $('#projModal').hidden=true; if(o.dataset.open!==PROJ.id) await loadNamed(o.dataset.open); return; }
-  const d=e.target.closest('[data-pdel]'); if(d){ if(!d.dataset.armed){ d.dataset.armed='1'; d.textContent='Confirm delete'; return; } const k=d.dataset.pdel, cur=k===PROJ.id; if(cur) clearTimeout(projAutoT); await IDB.del(k,'projects').catch(()=>{});
+  const d=e.target.closest('[data-pdel]'); if(d){ if(!d.dataset.armed){ d.dataset.armed='1'; d.textContent='Confirm delete'; return; } const k=d.dataset.pdel, cur=k===PROJ.id; if(cur) clearTimeout(projAutoT); let gone=null, ok=true; try{ gone=await IDB.get(k,'projects'); }catch(e){} await IDB.del(k,'projects').catch(()=>{ ok=false; });
+    const freed=ok&&gone?await audFreeFor(gone):0; /* its recordings go too, unless another song uses them (UX-29) */
     if(cur&&k===PROJ.id){ DETACH={id:k,snap:snapState()}; store.set('detached',k); $('#saveState').textContent='Not saved';
       toast(`Deleted “${PROJ.name}”. It stays open here and saves again only if you change it.`); }
+    else if(freed) toast(`Deleted “${gone.name}” and ${freed>1?'its '+freed+' recordings':'its recording'}`);
+    if(!cur&&freed&&audHere().names.length) saveNamed(true); /* room was made: store the open song's waiting recordings now */
     openSongs(); }
   if(e.target.closest('#projNew2')){ $('#projModal').hidden=true; newSong(); }
 });
