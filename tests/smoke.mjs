@@ -434,15 +434,18 @@ try {
     await newSong('Smoke storage full'); runActions([{ type: 'add_drums', style: 'house', seed: 5290 }]); loopStop(); await saveNamed(true);
     __full(true); await importFile(__wav(1, 'smk-hum')); await W(2300); const id = PROJ.tracks.find(t => t.name === 'smk-hum').id;
     R.toast = $('#toast').textContent; R.hdr = $('#saveState').textContent; R.fail = SAVE_FAIL; R.say = ACT.save({}); await W(300); R.hdr2 = $('#saveState').textContent; R.plays = AUD.has(id);
-    __full(false); await saveNamed(true); R.after = $('#saveState').textContent; R.stored = !!(await IDB.get('aud:' + id, 'audio')); R.failAfter = SAVE_FAIL;
+    __full(false); AUD_FAIL_AT = 0; /* retries wait 20 s after a failed write (fix 1) */ await saveNamed(true); R.after = $('#saveState').textContent; R.stored = !!(await IDB.get('aud:' + id, 'audio')); R.failAfter = SAVE_FAIL;
     __full(true); await importFile(__wav(1, 'smk-lost')); await W(300); await saveNamed(true); R.lostHdr = $('#saveState').textContent; __full(false); R.song = PROJ.id; R.n = PROJ.tracks.length; return R; });
   ok('a voice note that can\'t be stored: long toast, header "Storage full", assistant doesn\'t say "Saved"; the next save stores it', /^Not enough browser storage to keep “smk-hum”/.test(sf.toast) && sf.hdr === 'Storage full' && sf.hdr2 === 'Storage full' && /not enough browser storage/.test(sf.fail) && !/^Saved/.test(sf.say) && sf.plays && /^Saved/.test(sf.after) && sf.stored && !sf.failAfter && sf.lostHdr === 'Storage full', JSON.stringify(sf));
   await p.reload({ waitUntil: 'load', timeout: 60000 }); await W(1500);
   await p.waitForFunction(() => { const s = document.querySelector('#saveState'); return s && /New song/.test(s.textContent); }, { timeout: 15000 }).catch(() => {});
   const mr = await E(async (key, n) => { let r = null; for (let i = 0; i < 30; i++) { try { r = await IDB.get(key, 'projects'); } catch (e) {} if (r) break; await new Promise(q => setTimeout(q, 500)); }
     await loadNamed(key); const t = name => PROJ.tracks.find(x => x.name === name) || {};
-    return { n: PROJ.tracks.length === n, hum: AUD.has(t('smk-hum').id), lost: !AUD.has(t('smk-lost').id) && AUD_MISSING.has(t('smk-lost').id), hdr: $('#saveState').textContent }; }, sf.song, sf.n);
-  ok('after a reload a voice note whose recording wasn\'t kept says "Recording missing" (the track stays)', mr.n && mr.hum && mr.lost, JSON.stringify(mr));
+    const R = { n: PROJ.tracks.length === n, hum: AUD.has(t('smk-hum').id), lost: !AUD.has(t('smk-lost').id) && AUD_MISSING.has(t('smk-lost').id), hdr: $('#saveState').textContent };
+    /* fix 1: Copy and "turn it into a bassline" on a missing recording say so plainly */
+    const n0 = PROJ.tracks.length; duplicateTrack(t('smk-lost').id); R.copy = PROJ.tracks.length === n0 && /^“smk-lost” has no audio in this browser, so there’s nothing to copy/.test($('#toast').textContent);
+    R.turn = ACT.transcribe({ track: 'smk-lost', to: 'bass' }) || ''; return R; }, sf.song, sf.n);
+  ok('after a reload a voice note whose recording wasn\'t kept says "Recording missing" (the track stays), the header "Saved · 1 missing", Copy and Turn into notes say there is no audio', mr.n && mr.hum && mr.lost && mr.hdr === 'Saved · 1 missing' && mr.copy && /^“smk-lost” has no audio in this browser, so there’s nothing to turn into notes/.test(mr.turn), JSON.stringify(mr));
   await E(ux29); // the reload above cleared the helpers
   const dl = await E(async () => { const W = ms => new Promise(r => setTimeout(r, ms)), has = async id => !!(await IDB.get('aud:' + id, 'audio')), R = {};
     const del = async k => { await openSongs(); for (let i = 0; i < 2; i++) { document.querySelector(`[data-pdel="${k}"]`).click(); await W(200); } $('#projModal').hidden = true; await W(200); };
@@ -451,6 +454,15 @@ try {
     await newSong('Smoke other'); runActions([{ type: 'add_drums', style: 'house', seed: 5291 }]); loopStop(); await saveNamed(true);
     R.a0 = await has(ma); await del(a); R.a1 = await has(ma); await del(o); R.sharedKept = await has(mb); await del(c); R.sharedFreed = !(await has(mb)); return R; });
   ok('deleting a song deletes its voice-note audio; a memo shared with a "Save a copy" song stays until both are deleted', dl.a0 && !dl.a1 && dl.sharedKept && dl.sharedFreed, JSON.stringify(dl));
+  // UX-29 fix 1: when the song record itself can't be written (storage full for a moment) it isn't lost: header "Storage full",
+  // leaving says so, the waiting record is written a few seconds later, and New song starts without the old message
+  const sgw = await E(async () => { const W = ms => new Promise(r => setTimeout(r, ms)), R = {}, put = window.__put || IDB.put;
+    await newSong('Smoke song wait'); runActions([{ type: 'add_drums', style: 'house', seed: 5292 }]); loopStop(); await saveNamed(true); const key = PROJ.id;
+    IDB.put = (k, v, st) => st === 'projects' ? Promise.reject(new DOMException('', 'QuotaExceededError')) : put.call(IDB, k, v, st);
+    runActions([{ type: 'add_bass', seed: 5293 }]); loopStop(); await saveNamed(true); R.hdr = $('#saveState').textContent; R.fail = SAVE_FAIL;
+    await newSong('Smoke after wait'); R.leave = $('#toast').textContent; R.newHdr = $('#saveState').textContent; R.newTitle = $('#saveState').title; R.newFail = SAVE_FAIL;
+    IDB.put = put; await W(3800); const r = await IDB.get(key, 'projects'); R.kept = !!r && r.proj.tracks.some(t => t.role === 'bass'); R.saved = $('#toast').textContent; return R; });
+  ok('a song save that hits full storage: "Storage full", leaving says so, the changes are written a few seconds later; New song starts clean', sgw.hdr === 'Storage full' && sgw.fail === 'not enough browser storage' && /^Your last changes to “Smoke song wait” couldn’t be saved yet: browser storage is full/.test(sgw.leave) && sgw.newHdr === 'New song' && !sgw.newTitle && !sgw.newFail && sgw.kept && /are saved now/.test(sgw.saved), JSON.stringify(sgw));
 } catch (e) { ok('test run', false, e.message); }
 ok('no page errors', !errs.length, errs.slice(0, 3).join(' | '));
 await b.close();
