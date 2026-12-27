@@ -82,7 +82,7 @@ function transcribeTrack(t,part){
   return {count:part==='chords'?Math.round(ev.length/3):ev.length,track:nt,inst};
 }
 ACT.transcribe=a=>{ const t=findTrack(a.track)||[...PROJ.tracks].reverse().find(x=>x.kind==='audio'); if(!t||t.kind!=='audio') return; const r=transcribeTrack(t,/bass/.test(a.to||'')?'bass':/chord/.test(a.to||'')?'chords':'melody');
-  if(!r) return; if(!r.count) return `I couldn’t hear clear notes in “${t.name}”`; return `${r.count} ${a.to&&/chord/.test(a.to)?'chords':'notes'} from “${t.name}” on ${INST.get(r.inst).name} (the audio is muted; unmute it to hear both)`; };
+  if(!r){ const m=audNone(t,'turn into notes'); toast(m); return m; } if(!r.count) return `I couldn’t hear clear notes in “${t.name}”`; return `${r.count} ${a.to&&/chord/.test(a.to)?'chords':'notes'} from “${t.name}” on ${INST.get(r.inst).name} (the audio is muted; unmute it to hear both)`; };
 
 /* ----- import: drop audio or MIDI files on the tracks, or use the Import button ----- */
 function parseMidi(ab){
@@ -160,5 +160,5 @@ $('#importFile').addEventListener('change',async e=>{ for(const f of e.target.fi
   const up=()=>{ if(D&&D.moved){ saveProject(); toast(D.slip?`“${D.t.name}” now starts ${D.t.trim.toFixed(2)} s into the recording`:`“${D.t.name}” starts at bar ${Math.floor(D.t.start/4)+1}, beat ${(D.t.start%4+1).toFixed(2).replace(/\.00$/,'')}`); } D=null; };
   box.addEventListener('pointerup',up); box.addEventListener('pointercancel',up);
   box.addEventListener('change',e=>{ const s=e.target.closest('[data-tonotes]'); if(!s||!s.value) return; const t=PROJ.tracks.find(x=>x.id===s.dataset.tonotes); const part=s.value; s.value='';
-    toast('Listening to the recording…'); setTimeout(()=>{ const r=transcribeTrack(t,part); if(!r) toast('That audio isn’t loaded yet. Try again in a moment.'); else if(!r.count) toast('I couldn’t hear clear notes in that recording.'); else { toast(`${r.count} ${part==='chords'?'chords':'notes'} on “${r.track.name}”. The audio is muted; unmute it to hear both.`); openEditor(r.track.id); } },30); });
+    toast('Listening to the recording…'); setTimeout(()=>{ const r=transcribeTrack(t,part); if(!r) toast(audNone(t,'turn into notes')); else if(!r.count) toast('I couldn’t hear clear notes in that recording.'); else { toast(`${r.count} ${part==='chords'?'chords':'notes'} on “${r.track.name}”. The audio is muted; unmute it to hear both.`); openEditor(r.track.id); } },30); });
 })();
