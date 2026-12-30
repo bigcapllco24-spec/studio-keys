@@ -160,6 +160,7 @@ function handleCC(inp,S,ds,num,val,ch,aux){
     if(map==='volume'){ setVolume(Math.round(val/127*100)); lcd(`VOLUME ${Math.round(val/127*100)}%`); return; }
     if(map.startsWith('vol:')){ const id=map.slice(4); if(chCfg(id)){ chSet(id,'vol',val/127); lcd(`${chName(id).toUpperCase()} ${Math.round(val/127*100)}%`); } return; }
     const i=+map.slice(2); let amt;
+    if(MU.open&&i<4){ const id='m'+(i+1), c=MVAL(MU.S.patch,id); amt=ds.rel[num]?c+(ds.rel[num]==='rel64'?val-64:(val<64?val:val-128))*0.01:val/127; const n=performance.now(); if(!MU.wt||n-MU.wt>900) mBegin(); MU.wt=n; mSet(id,amt); lcd(`${mSrcName(id).toUpperCase()} ${Math.round(clamp(amt,0,1)*100)}%`); return; }
     const rel=ds.rel[num], cur=FX.slots[i].amount;
     if(rel){ const delta=rel==='rel64'?val-64:(val<64?val:val-128); amt=cur+delta*0.01; }
     else {
@@ -176,7 +177,7 @@ function handleCC(inp,S,ds,num,val,ch,aux){
   lcd(num===64?`SUSTAIN ${val>=64?'ON':'OFF'}`:`CC ${num}  ${val}`);
   const t=A.ctx?A.ctx.currentTime:0;
   switch(num){
-    case 1: if(A.ctx) A.vibGain.gain.setTargetAtTime(val/127*35,t,0.02); $('#modLed').className='led'+(val>4?' sig':''); setWheel('wMod',val/127,val>4); break;
+    case 1: if(A.ctx) { A.vibGain.gain.setTargetAtTime(val/127*35,t,0.02); A.wheel.offset.setTargetAtTime(val/127,t,0.02); } $('#modLed').className='led'+(val>4?' sig':''); setWheel('wMod',val/127,val>4); break;
     case 7: setVolume(Math.round(val/127*100)); break;
     case 64: setSustain(val>=64); break;
     case 120: case 123: panic(); break;

@@ -423,6 +423,14 @@ try {
     await openSongs(); for (let i = 0; i < 2; i++) { document.querySelector(`[data-pdel="${k}"]`).click(); await W(150); } $('#projModal').hidden = true;
     await saveNamed(true); const quiet = await has(); await saveNamed(false); const saved = await has(); return { quiet, saved, hdr: $('#saveState').textContent, flag: store.get('detached', null) }; });
   ok('Save after deleting the open song saves it again', !sd.quiet && sd.saved && /^Saved/.test(sd.hdr) && !sd.flag, JSON.stringify(sd));
+  // SE-15: Morph synth
+  const mo = await E(async () => { const rend = async (S, n) => { const oc = new OfflineAudioContext(2, 44100, 44100); playMorph(S, oc, oc.destination, n, 0.9, 0.05).release(0.8); await morphFlush(oc, 120); const b = await oc.startRendering(), L = b.getChannelData(0); let e = 0, bad = 0; for (const x of L) { e += x * x; if (!isFinite(x)) bad++; } return { L, db: 10 * Math.log10(e / L.length + 1e-12), bad }; };
+    const quiet = []; for (const S of MPRE) { const r = await rend(MORPH.sounds.get(S.id), S.type === 'Bass' ? 36 : 60); if (r.bad || r.db < -45 || r.db > -6) quiet.push(S.name + ' ' + r.db.toFixed(0)); }
+    const r = await rend({ id: 'smk', type: 'Lead', patch: { p: { aPos: 0, drift: 0 }, s: { f1On: 0 }, l: {}, m: [] } }, 69); let z = 0; for (let i = 8820; i < 30870; i++) if (r.L[i - 1] < 0 && r.L[i] >= 0) z++; return { n: MPRE.length, quiet, hz: z * 2 }; });
+  ok('Morph: every built-in sound plays at a sane level, A4 is in tune', mo.n >= 20 && !mo.quiet.length && Math.abs(mo.hz - 440) <= 4, `${mo.n} sounds, ${mo.hz} Hz ${mo.quiet.join(', ')}`);
+  const me = await E(async () => { const W = ms => new Promise(r => setTimeout(r, ms)), z0 = ZONES.keys; morphOpen('mxsky'); await W(500); const v0 = MORPH.sounds.get('mxsky').patch.p.f1Cut; mBegin(); mSet('f1Cut', 0.4); mConnect('l2', 'aPos'); const S = MU.S, forked = S.custom && S.id !== 'mxsky' && MORPH.sounds.get('mxsky').patch.p.f1Cut === v0, linked = S.patch.m.some(m => m.s === 'l2' && m.d === 'aPos'); mUndo(true); const undone = !S.patch.m.some(m => m.s === 'l2');
+    noteOn(60, 100, 'smk'); await W(500); const live = MORPH.live.size, tel = !!MU.tel; noteOff(60, 'smk'); await W(1500); const ended = MORPH.live.size === 0; morphClose(); const saved = store.get('morph', []).some(s => s.id === S.id); setZone('keys', z0); deleteCustom(S.id); return { forked, linked, undone, live, tel, ended, saved, gone: !INST.has(S.id) }; });
+  ok('Morph: editing makes a copy, connect and undo, plays live and ends, saves, deletes', me.forked && me.linked && me.undone && me.live === 1 && me.tel && me.ended && me.saved && me.gone, JSON.stringify(me));
 } catch (e) { ok('test run', false, e.message); }
 ok('no page errors', !errs.length, errs.slice(0, 3).join(' | '));
 await b.close();

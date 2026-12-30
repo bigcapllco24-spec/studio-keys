@@ -244,7 +244,7 @@
 
   <!-- SOUNDS -->
   <section class="panel rack" id="sounds" aria-labelledby="rackH">
-    <div class="panel-head"><h2 id="rackH">Sounds</h2><button class="btn small" type="button" id="setupKP">Set up keys &amp; pads</button></div>
+    <div class="panel-head"><h2 id="rackH">Sounds</h2><div class="row"><button class="btn small primary" type="button" id="morphOpenBtn" title="Design your own synth sounds">Open Morph synth</button><button class="btn small" type="button" id="setupKP">Set up keys &amp; pads</button></div></div>
     <div class="zones">
       <div class="zone k" id="zoneKeys" data-zone="keys"><span class="zl">Keys</span><span class="zn" id="zKeysName">Grand Piano</span><span class="zs" id="zKeysSub">Drop a sound here</span></div>
       <div class="zone p" id="zonePads" data-zone="pads"><span class="zl">Pads</span><span class="zn" id="zPadsName">Acoustic Kit</span><span class="zs" id="zPadsSub">Drop a sound here</span></div>
@@ -374,5 +374,11 @@
   </section>
 </main>
 <footer class="credits"><p>Sound credits: Grand Piano from the Salamander Grand Piano V2 by Alexander Holm (CC BY 3.0). Sampled melodic instruments and basses from the FluidR3 GM SoundFont by Frank Wen (CC BY 3.0), via midi-js-soundfonts by Benjamin Gleitzman. Sampled drum kits and the hall reverb from the Tone.js audio collection (originally from Chris Wilson's web-audio-samples). 808, 909 and Trap kits and the synth basses are generated in the browser.</p></footer>
+<div class="morph" id="morph" role="dialog" aria-modal="true" aria-label="Morph synth" hidden>
+  <div class="mtop"><b class="mlogo">Morph</b><div class="mpick"><button type="button" class="mb" id="mPrev" aria-label="Previous sound">‹</button><select class="select inline" id="mPick" aria-label="Choose a sound"></select><button type="button" class="mb" id="mNext" aria-label="Next sound">›</button></div><input class="input inline" id="mName" maxlength="40" aria-label="Sound name"><button class="btn small" type="button" id="mUndo">Undo</button><button class="btn small" type="button" id="mRedo">Redo</button><button class="btn small" type="button" id="mRnd" title="Make a random variation">Surprise me</button><button class="btn small" type="button" id="mNew">New</button><button class="btn small" type="button" id="mCopy">Copy</button><select class="select inline" id="mUse" aria-label="Use this sound on a track"></select><span class="spacer"></span><button class="btn small" type="button" id="mPlay">▶ Play song</button><button class="btn small primary" type="button" id="mClose">Done</button><input type="file" id="mFile" accept="audio/*,.wav,.mp3,.aif,.aiff,.flac,.m4a,.ogg" hidden></div>
+  <div class="mbar"><div class="tabs" role="tablist" aria-label="Morph pages"><button class="tab" type="button" role="tab" data-mt="sound">Sound</button><button class="tab" type="button" role="tab" data-mt="fx">Effects</button><button class="tab" type="button" role="tab" data-mt="links">Connections</button></div><div class="mread mono" id="mRead" aria-live="polite"></div><div class="mmacs" id="mMac" aria-label="Macros"></div></div>
+  <div class="mbody"><div class="mmain" id="mMain"></div><div class="mmods" id="mMods"></div></div>
+  <div class="mkeys" id="mKeys" aria-hidden="true"></div>
+</div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script type="application/json" id="samples">__SAMPLES__</script>

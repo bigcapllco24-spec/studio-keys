@@ -158,7 +158,7 @@ function updateZoneUI(){
 }
 function renderRack(){
   const mk=inst=>{ const i=ORDER.indexOf(inst.id), k=i<10?String((i+1)%10):'', loading=inst.set&&!LOADED[inst.set];
-    return `<div class="card" draggable="true" style="--cc:${CAT_COLOR[inst.cat]||'#9b7bff'}" data-id="${inst.id}"${inst.set?` data-set="${inst.set}"`:''}><button class="inst" type="button" data-id="${inst.id}" title="Load on the keys"><span class="nm">${esc(inst.name)}</span>${k?`<span class="kbd" title="Computer key">${k}</span>`:'<span></span>'}<span class="ds">${esc(inst.desc)}</span></button><div class="card-z"><button class="zb k" type="button" data-zone="keys" data-id="${inst.id}" aria-pressed="false">Keys</button><button class="zb p" type="button" data-zone="pads" data-id="${inst.id}" aria-pressed="false">Pads</button></div>${inst.custom?`<button class="del" type="button" data-del="${inst.id}" aria-label="Delete ${esc(inst.name)}" title="Delete">×</button>`:''}</div>`; };
+    return `<div class="card" draggable="true" style="--cc:${CAT_COLOR[inst.cat]||'#9b7bff'}" data-id="${inst.id}"${inst.set?` data-set="${inst.set}"`:''}><button class="inst" type="button" data-id="${inst.id}" title="Load on the keys"><span class="nm">${esc(inst.name)}</span>${k?`<span class="kbd" title="Computer key">${k}</span>`:'<span></span>'}<span class="ds">${esc(inst.desc)}</span></button><div class="card-z"><button class="zb k" type="button" data-zone="keys" data-id="${inst.id}" aria-pressed="false">Keys</button><button class="zb p" type="button" data-zone="pads" data-id="${inst.id}" aria-pressed="false">Pads</button></div>${inst.morph?`<button class="zb med" type="button" data-medit="${inst.id}" title="Open in the Morph synth">Edit</button>`:''}${inst.custom?`<button class="del" type="button" data-del="${inst.id}" aria-label="Delete ${esc(inst.name)}" title="Delete">×</button>`:''}</div>`; };
   $('#catTabs').innerHTML=['All',...CAT_ORDER].map(c=>`<button class="tab" type="button" role="tab" data-cat="${c}" aria-selected="${RACK.cat===c}">${c}</button>`).join('');
   const q=RACK.q.trim().toLowerCase(); let h='';
   CAT_ORDER.forEach(cat=>{ if(RACK.cat!=='All'&&RACK.cat!==cat) return; const list=BUILTIN.filter(i=>i.cat===cat&&(!q||(i.name+' '+i.desc+' '+cat).toLowerCase().includes(q))); if(list.length) h+=`<div class="cat-h">${cat}</div>`+list.map(mk).join(''); });
@@ -171,7 +171,7 @@ function renderRack(){
 $('#catTabs').addEventListener('click',e=>{ const t=e.target.closest('[data-cat]'); if(t){ RACK.cat=t.dataset.cat; renderRack(); } });
 $('#soundSearch').addEventListener('input',e=>{ RACK.q=e.target.value; renderRack(); });
 document.addEventListener('click',e=>{
-  const zb=e.target.closest('.zb'); if(zb){ ensureAudio(); setZone(zb.dataset.zone,zb.dataset.id,{announce:true}); return; }
+  const zb=e.target.closest('.zb[data-zone]'); if(zb){ ensureAudio(); setZone(zb.dataset.zone,zb.dataset.id,{announce:true}); return; }
   const b=e.target.closest('.inst'); if(b){ ensureAudio(); setZone('keys',b.dataset.id); return; }
   const d=e.target.closest('[data-del]'); if(d) deleteCustom(d.dataset.del);
 });
