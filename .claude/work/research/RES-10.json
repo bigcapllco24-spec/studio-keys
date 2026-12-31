@@ -1,0 +1,184 @@
+{
+ "id": "RES-10",
+ "title": "Market and ideas sweep, 26 Dec 2026",
+ "for": [
+  "lead",
+  "assistant-dev",
+  "sound-engine-dev",
+  "studio-ux-dev",
+  "qa-tester"
+ ],
+ "question": "What's new in AI music, DAWs and controllers since about 18 Dec 2026; anything that changes AI-10, AI-11, AI-13, SE-6, UX-16, SE-12, SE-13, UX-26; 2-3 new ideas; a tip for keeping the owner's review queue short.",
+ "bottomLine": "A quiet holiday week with two launches that matter. ChatGPT and Codex now make instrumental music and sound effects (paid plans; no songs, no artist styles, no API, audio only), and BandLab Studio stops being free (everywhere on 22 Jan 2027), which leaves the free browser studio space open. Our pitch gets stronger: free, private, in your vibe, and you get parts you can edit. Nothing blocks our open items: Haiku 5.5 is still $0.10/$0.50 with $0.01 cache reads (AI-11), no new Workers AI models since 14 Dec, and Cubasis 3.9 brings 6-stem splitting to phones and tablets (SE-6). Ideas: Call it live (M), Sing the build (S-M), Made by you (S).",
+ "findings": [
+  "ChatGPT and Codex sound generation (23-24 Dec): stereo sound effects, ambience, instrumental music and speech from text with timing. No songs, singing, named-artist styles or audio input, no MIDI/stems/BPM/key controls documented, paid plans from Go ($8/month), no API yet.",
+  "BandLab Studio leaves the free plan (25 Dec report): Pro ($14.99/month or $70 first year) or Max needed to use the DAW on web, iOS and Android, even to open old songs. Free users keep mixdown and stem downloads. Live in some regions, everywhere on 22 Jan 2027.",
+  "Mureka V9.6 (22 Dec, internal testing) plans section structure, harmonic tension, instrument roles and dynamics before making audio: the third plan-first model this month after Lyria 4 and Suno v6.1.",
+  "ElevenLabs (21 Dec): designed voices can sing in Eleven Music, with lyric translation; music_v1 API removed 31 Jan 2027. Alibaba HappyShrimp 2.0 (25 Dec): 10-minute tracks, API open, aimed at video and podcast beds.",
+  "Suno: no launch in the window. Liner Notes and the human-authored badge (announced 7 Dec) are still not live. Wise Music sued Suno (18 Dec, 3,071 songs, up to $547.6M claimed) and Anthropic separately; these are claims, not rulings. Udio: deadline for handing logs to Sony was moved, terms unconfirmed, no settlement, downloads still off.",
+  "Native Instruments Maschine+ OS 2.4 (16-18 Dec, free): an MCP server lets an AI agent such as Claude create clips, load instruments, run transport and the mixer, and make song starts on the device. It is the first big hardware maker to let an AI drive its groovebox.",
+  "Cubasis 3.9 (17-19 Dec, iOS/Android): zplane 6-stem separation, arpeggiator, tape saturation, AUv3 MIDI Learn. Whether it runs on the device and what it costs are not stated.",
+  "Ableton Live 13 last beta 13.0b32 (18 Dec), nothing over the holidays. FL Studio 2026.2 fixes a code execution bug in crafted project files (all older versions affected). Bitwig, Logic and BandLab: no feature news. Veena changelog: nothing after 15 Nov. Controllers: quiet before NAMM.",
+  "AI-11: Haiku 5.5 unchanged at $0.10/$0.50 (checked 24 Dec), cache reads $0.01 per million tokens, batch 50% off. No Workers AI models added or removed 15-26 Dec per two changelog mirrors (the official page was blocked). DeepSeek V4.1 Flash 1017 becomes an alias of 1214 on 28 Dec.",
+  "SE-6: Cubasis 3.9 sets the phone expectation for 6 stems; the htdemucs_6s plan stands. SE-12: Mureka's per-section dynamics plan backs a readable energy level per section. AI-10, AI-13, UX-16, SE-13, UX-26: no change (a sub-130 KB browser wake-word engine exists but has no licence and is from June: don't use)."
+ ],
+ "recommendations": [
+  "Lead: post ideas 1-3 to HQ research/RES-10. Consider a one-line 'Coming from BandLab? Drop your stems and MIDI here' in the import dialog or on the site before 22 Jan 2027 (as a request).",
+  "Lead (review queue): send one combined weekly release-candidate test link of everything tester-ready, with a 3-minute screen video and a single 'approve all, untick any to hold' step (a batched-decision ritual like a Friday founder Loom).",
+  "assistant-dev (AI-11): include Haiku prompt caching in the owner's cost estimate; our fixed system prompt is most of each call.",
+  "sound-engine-dev (SE-6, SE-12): keep the htdemucs_6s plan; drive section density and limiter target from a visible energy level per section.",
+  "Idea 3 wording (AI labels, rights) needs the owner's approval before anything is shown to users."
+ ],
+ "ideas": [
+  {
+   "name": "Call it live",
+   "hook": "While the loop plays, call the structure out loud like a DJ ('build', 'drop now', 'cut the bass', 'bring in the chords', 'end'); each call lands on the bar where you started saying it.",
+   "loop": "'Keys, let me call it' → loop plays with a bar counter → call changes by ear → each call snaps to a bar and shows as a marker on the Song view → 'stop' → play back, drag markers, undo the last call → 'make it a song' fills the rest.",
+   "why": "The song in your head is mostly a feeling of when things hit. Ableton users do this with Session-to-Arrangement recording but need clips and a controller. Saying it is faster and keeps the user directing (AI-12 arranges for you; this lets you direct it). Market great 4/5.",
+   "scope": "M",
+   "reuse": "AI-1 sections and Song view, AI-14 section part actions, bar-line scheduling in studio.js, AI-10 ducking, Chrome 159 speech start times.",
+   "risks": "Speech results arrive 0.5-2 s late: place calls by speech start or snap back to the bar. Use a lighter duck while performing. Keep a short fixed list of calls so Llama doesn't guess.",
+   "similar": "Ableton Session-to-Arrangement recording, Logic Live Loops performance recording, Maschine+ OS 2.4 agent song starts."
+  },
+  {
+   "name": "Sing the build",
+   "hook": "'Keys, the build goes like this' then 'shhhh… WOOOO': your voice's loudness and pitch become a smooth filter-and-volume line across the build.",
+   "loop": "Pick a section (or the one before the drop) → sing the swell over drums only → Keys smooths and fits the curve to the section and plays it → 'longer', 'less', 'on the pad only', 'same on the reverb' → one Undo step.",
+   "why": "Long sweeps and swells carry melodic techno builds, and drawing automation by mouse is slow, worse on phones. Dubler 2 maps voice to MIDI CC only as a live controller; ours writes clean automation from one gesture. Market good 4/5.",
+   "scope": "S-M",
+   "reuse": "UX-10/UX-14 take recorder and pitch/loudness tracking (audioToNotes), AI-1 sections, roleFx filters and sends.",
+   "risks": "Needs per-section automation playback in the engine. A jittery curve sounds amateur, so smooth it hard and snap it to the section edges. Never keep the recording as an audio part.",
+   "similar": "Vochlea Dubler 2 control dials, RES-8 'Keys, keep that' knob capture, Ableton automation drawing."
+  },
+  {
+   "name": "Made by you",
+   "hook": "'Keys, what did I make?' shows a one-page record of the song: which parts you sang, played or edited, which Keys generated, and when; export it next to the MP3.",
+   "loop": "Finish a track → 'Made by you' in the export menu → per-part sung / played / Keys / edited plus a short timeline → export as a page or JSON → attach when releasing.",
+   "why": "YouTube and Tidal stopped paying fully AI tracks in early December, and Suno's Liner Notes and human badge are promised but not live. Producers who release music want simple, private proof of their own work, and we already know which notes came from the user. Market good 3/5.",
+   "scope": "S",
+   "reuse": "Take tags on tracks, AI-9 step memory and undo history, the MP3/zip export menu; all local.",
+   "risks": "Must not promise platform acceptance (owner approval for any text about AI labels or rights). Count per part, not per note. Low interest for hobby users, so keep it in the export menu. C2PA signing comes later.",
+   "similar": "Suno Liner Notes and human-authored badge (announced), C2PA Content Credentials for music, Lyria 4 watermark and provenance tags."
+  }
+ ],
+ "sources": [
+  {
+   "title": "ChatGPT and Codex sound generation (dev.to, 24 Dec)",
+   "url": "https://dev.to/paullovelace/openai-sound-generation-is-live-in-chatgpt-and-codex-stereo-effects-and-music-without-leaving-your-1o3f"
+  },
+  {
+   "title": "ChatGPT sound: plans, limits, commercial use (SmartScope)",
+   "url": "https://smartscope.blog/en/blog/chatgpt-sound-effects-music-paid-plans-use-commercial-2026/"
+  },
+  {
+   "title": "Mureka V9.6 (Pandaily, 22 Dec)",
+   "url": "https://pandaily.com/kunlun-tech-mureka-v9-6-ai-music-model-artificial-analysis-vocal-chart"
+  },
+  {
+   "title": "Alibaba HappyShrimp 2.0 (GuruFocus, 25 Dec)",
+   "url": "https://gurufocus.com/news/9271177/baba-launches-happyshrimp-20-ai-music-generator"
+  },
+  {
+   "title": "ElevenLabs changes 21 Dec",
+   "url": "https://releases.fru.dev/releases/elevenlabs-2026-12-21-all-changes-packages"
+  },
+  {
+   "title": "ElevenLabs API changelog 14 Dec",
+   "url": "https://elevenlabs.io/docs/changelog/2026/12/14"
+  },
+  {
+   "title": "Suno Liner Notes and human badge (Mubert, 7-8 Dec)",
+   "url": "https://mubert.com/blog/suno-human-authored-badge-liner-notes-youtube"
+  },
+  {
+   "title": "Suno backs YouTube AI demonetization (MBW, 7 Dec)",
+   "url": "https://www.musicbusinessworldwide.com/plot-twist-suno-backs-youtube-move-to-demonetize-100-ai-music/"
+  },
+  {
+   "title": "Wise Music sues Suno (The Inference, 18 Dec)",
+   "url": "https://theinference.org/article/wise-music-sues-suno-for-547-6-million-over-3-071-songs-after-three-ignored-license-emails"
+  },
+  {
+   "title": "Udio and Sony deadline extension (Law Commentary, 21 Dec)",
+   "url": "https://www.lawcommentary.com/articles/udio-sony-ai-music-copyright-lawsuit-data-extension"
+  },
+  {
+   "title": "Veena changelog",
+   "url": "https://www.veena.studio/changelog"
+  },
+  {
+   "title": "Veena AI music 2026 year in review (updated 21 Dec)",
+   "url": "https://www.veena.studio/blog/ai-music-2026-year-in-review"
+  },
+  {
+   "title": "BandLab Studio no longer free (Bedroom Producers Blog, 25 Dec)",
+   "url": "https://bedroomproducersblog.com/2026/12/25/bandlab-studio-no-longer-free/"
+  },
+  {
+   "title": "Cubasis 3.9 (Synthtopia, 19 Dec)",
+   "url": "https://www.synthtopia.com/content/2026/12/19/steinberg-cubasis-3-9-adds-stem-separation-tape-saturation-and-a-new-arpeggiator/"
+  },
+  {
+   "title": "Push with Live 13 beta release notes",
+   "url": "https://www.ableton.com/en/release-notes/push-13-beta/"
+  },
+  {
+   "title": "FL Studio code execution fix (BleepingComputer, 11 Dec)",
+   "url": "https://www.bleepingcomputer.com/news/security/fl-studio-tells-users-please-update-to-fix-code-execution-flaw/"
+  },
+  {
+   "title": "Image-Line news (FL Studio Globe, 22 Dec)",
+   "url": "https://www.image-line.com/news"
+  },
+  {
+   "title": "Synth Weekly Update 14-20 Dec (Synthtopia)",
+   "url": "https://www.synthtopia.com/content/2026/12/22/synth-weekly-update-for-december-14-20-2026/"
+  },
+  {
+   "title": "Maschine+ OS 2.4 opens to AI agents (Sonicstate, 18 Dec)",
+   "url": "https://sonicstate.com/news/2026/12/18/native-instruments-opens-maschine-to-ai-agents/"
+  },
+  {
+   "title": "Maschine+ OS 2.4 details (MusicPlayers, 17 Dec)",
+   "url": "https://musicplayers.com/2026/12/native-instruments-opens-maschine-to-ai-agents-with-maschine-os-2-4/"
+  },
+  {
+   "title": "Workers AI changelog mirror (Cloud Changelog)",
+   "url": "https://cloudchangelog.com/products/cloudflare/workers-ai"
+  },
+  {
+   "title": "Cloudflare December releases mirror",
+   "url": "https://releases.fru.dev/companies/cloudflare/2026-12"
+  },
+  {
+   "title": "Claude Haiku 5.5 pricing (checked 24 Dec)",
+   "url": "https://compareaibots.com/claude-haiku-5-5-pricing/"
+  },
+  {
+   "title": "onnx-wakeword (June, no licence)",
+   "url": "https://github.com/houtacheng/onnx-wakeword"
+  },
+  {
+   "title": "Ableton Live 12 manual, Live Concepts",
+   "url": "https://www.ableton.com/en/live-manual/12/live-concepts/"
+  },
+  {
+   "title": "Vochlea Dubler 2 control dials",
+   "url": "https://vochlea.com/learn/control-dials"
+  },
+  {
+   "title": "Vochlea Dubler 2 review (MusicRadar)",
+   "url": "https://www.musicradar.com/reviews/vochlea-dubler-2"
+  },
+  {
+   "title": "ADC26: C2PA music provenance (Sonicstate, 10 Nov)",
+   "url": "https://sonicstate.com/news/2026/11/10/adc26-c2pa-cryptographic-music-provenance/"
+  },
+  {
+   "title": "Loom-first founder ritual (sfailabs, Aug 2026)",
+   "url": "https://sfailabs.com/guides/the-loom-first-founder-ritual-30-mins-to-stay-in-sync"
+  }
+ ],
+ "status": "done",
+ "at": "2026-12-26"
+}

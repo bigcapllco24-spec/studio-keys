@@ -31,6 +31,7 @@ async function loadCustom(){
   CUSTOM=keep; persistCustom(); renderRack();
 }
 function deleteCustom(id){
+  if(MORPH.sounds.has(id)){ const S=MORPH.sounds.get(id), used=PROJ.tracks.filter(t=>t.inst===id); if(used.length){ toast(`“${S.name}” is used by ${used[0].name}. Give that track another sound first.`); return; } MORPH.sounds.delete(id); INST.delete(id); ORDER.splice(ORDER.indexOf(id),1); morphSave(); if(ZONES.keys===id) setZone('keys','piano'); if(ZONES.pads===id) setZone('pads','kitAcoustic'); renderRack(); renderTracks(); toast(`Deleted “${S.name}”`); return; }
   const m=CUSTOM.find(x=>x.id===id); if(!m) return;
   CUSTOM=CUSTOM.filter(x=>x.id!==id); persistCustom(); INST.delete(id); ORDER.splice(ORDER.indexOf(id),1);
   if(m.kind==='sampler') IDB.del(id).catch(()=>{});

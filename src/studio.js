@@ -16,7 +16,7 @@ function syncLoopState(){ if(LOOP.state==='empty'&&PROJ.tracks.length) LOOP.stat
 function saveProject(){ syncLoopState(); if(typeof detachCheck==='function') detachCheck(); clearTimeout(projSaveT); projSaveT=setTimeout(()=>{ projSaveT=0; store.set('project',serialize(PROJ)); },250); if(typeof autoSaveNamed==='function'){ $('#saveState').textContent='Saving…'; autoSaveNamed(); } }
 /* closing or reloading the page inside that quarter second still keeps the last change (a late rename came back as the old name) */
 addEventListener('pagehide',()=>{ if(projSaveT){ clearTimeout(projSaveT); projSaveT=0; store.set('project',serialize(PROJ)); } });
-const roleOfInst=inst=>{ const I=INST.get(inst)||{}; return I.drums?'drums':I.cat==='Bass'?'bass':'free'; };
+const roleOfInst=inst=>{ const I=INST.get(inst)||{}; return I.drums?'drums':I.cat==='Bass'||I.bass?'bass':'free'; };
 function makeTrack(o){
   const role=o.role||'free', mix=ROLE_MIX[role]||ROLE_MIX.free, I=INST.get(o.inst);
   return Object.assign({id:'t'+Date.now().toString(36)+Math.floor(Math.random()*1e4),kind:'notes',role,inst:o.inst,zone:o.zone||'keys',name:o.name||(I?I.name:ROLE_NAME[role]),
@@ -328,7 +328,7 @@ async function renderAudio(tracks,bpm,L,opts={}){
       for(let cyc=0;cyc<2;cyc++){ const src=oc.createBufferSource(); src.buffer=buf; src.connect(st.inp); src.start(cyc*len+st0,off,dur); } continue; }
     const I=INST.get(tr.inst); if(!I) continue; if(I.set) await loadSet(I.set,loadOpts(I.set)).catch(()=>{});
     for(let cyc=0;cyc<2;cyc++) for(const e of tr.events){ const t=(cyc*L+e.b)*s; if(t>=2*len) continue; const v=I.play(oc,st.inp,e.n,e.v,t); if(v && !v.oneShot) v.release(t+e.d*s); } }
-  const buf=await oc.startRendering(), a=Math.round(len*sr), n=Math.round(len*sr);
+  await morphFlush(oc,bpm); const buf=await oc.startRendering(), a=Math.round(len*sr), n=Math.round(len*sr);
   return [buf.getChannelData(0).slice(a,a+n),buf.getChannelData(1).slice(a,a+n)];
 }
 /* one stretch [from,to) of the song in beats, with a run-up so reverb, echo and held notes carry over the joins */
@@ -339,6 +339,7 @@ async function renderSongSpan(tracks,bpm,from,to,o={}){
   if(from>0) for(const tr of tracks) if(tr.kind==='notes'){ const fl=songFlat(tr); for(let i=songLB(fl,from-16/s);i<fl.length&&fl[i].B<from;i++){ const e=fl[i]; if(e.B+e.d>from) preB=Math.max(preB,from-e.B); } }
   preB=Math.min(preB,from,16/s); const pre=preB*s, span=(to-from)*s, tail=o.tail||0, b0=from-preB, at=B=>(B-b0)*s;
   const OAC=window.OfflineAudioContext||window.webkitOfflineAudioContext, oc=new OAC(2,Math.ceil(sr*(pre+span+tail))+2,sr), G=await renderGraph(oc,bpm,all);
+  autoRender(G.strips,all,b0,to+tail/s,at);
   if(G.ducks.length) for(const tr of all) if(tr.kind==='notes'){ const fl=songFlat(tr); for(let i=songLB(fl,b0);i<fl.length&&fl[i].B<to;i++) if(isKick(tr,fl[i].n)) duckAt(oc,G.ducks,at(fl[i].B),bpm); }
   let tk=performance.now();
   for(const tr of tracks){ const st=G.strips.get(tr.id)||makeStrip(oc,G.bus,G.sends);
@@ -348,7 +349,7 @@ async function renderSongSpan(tracks,bpm,from,to,o={}){
     const I=INST.get(tr.inst); if(!I) continue; if(I.set) await loadSet(I.set,loadOpts(I.set)).catch(()=>{});
     const fl=songFlat(tr); for(let i=songLB(fl,b0);i<fl.length&&fl[i].B<to;i++){ const e=fl[i], t=at(e.B), v=I.play(oc,st.inp,e.n,e.v,t); if(v&&!v.oneShot) v.release(t+e.d*s);
       if(performance.now()-tk>20){ await yieldMain(); tk=performance.now(); } } }
-  const buf=await oc.startRendering(), a=Math.round(pre*sr), n=o.samples||Math.round((span+tail)*sr);
+  await morphFlush(oc,bpm); const buf=await oc.startRendering(), a=Math.round(pre*sr), n=o.samples||Math.round((span+tail)*sr);
   return [buf.getChannelData(0).subarray(a,a+n),buf.getChannelData(1).subarray(a,a+n)];
 }
 /* the whole song as laid out, rendered 16 bars at a time and kept as 16-bit audio (6 dB headroom) until it's encoded */

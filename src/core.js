@@ -54,6 +54,7 @@ function ensureAudio(){
     A.master.connect(A.glue).connect(A.comp); A.comp.connect(A.analyser); A.analyser.connect(c.destination);
     A.bend=c.createConstantSource(); A.bend.offset.value=0; A.bend.start();
     A.vibOsc=c.createOscillator(); A.vibOsc.frequency.value=5.6; A.vibGain=c.createGain(); A.vibGain.gain.value=0; A.vibOsc.connect(A.vibGain); A.vibOsc.start();
+    A.wheel=c.createConstantSource(); A.wheel.offset.value=0; A.wheel.start(); morphReady(c);
     c.onstatechange=updateAudioPill;
     buildStrips(); FX.buildLive(); FX.loadIR(c);
     applyVolume();

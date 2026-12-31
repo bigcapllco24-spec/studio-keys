@@ -38,15 +38,15 @@ function makeStrip(c,dest,sends){
   return {inp,hp,lp,lo,mid,hi,drvIn,drvOut,dry,comp,compWet,compDry,duck,pan,wdG,out,rev,dly};
 }
 function applyStrip(st,cfg,c,instant,audible){
-  if(!st) return; const g=audible===false?0:Math.pow(cfg.vol,2)*1.2, fx=cfg.fx||{};
-  sp(st.lo.gain,cfg.lo||0,c,instant); sp(st.mid.gain,cfg.mid||0,c,instant); sp(st.hi.gain,cfg.hi||0,c,instant); sp(st.out.gain,g,c,instant);
+  if(!st) return; const g=audible===false?0:Math.pow(cfg.vol,2)*1.2, fx=cfg.fx||{}, own=k=>c===A.ctx&&cfg.id&&autoOwns(cfg.id,k);
+  sp(st.lo.gain,cfg.lo||0,c,instant); sp(st.mid.gain,cfg.mid||0,c,instant); sp(st.hi.gain,cfg.hi||0,c,instant); if(!own('vol')) sp(st.out.gain,g,c,instant);
   if(!st.hp) return;
-  sp(st.hp.frequency,fx.hp||10,c,instant); sp(st.lp.frequency,fx.lp||20000,c,instant);
+  if(!own('hp')) sp(st.hp.frequency,fx.hp||10,c,instant); if(!own('lp')) sp(st.lp.frequency,fx.lp||20000,c,instant);
   const d=fx.drive||0; sp(st.drvIn.gain,1+d*3,c,instant); sp(st.drvOut.gain,d*0.6/(1+d),c,instant); sp(st.dry.gain,1-d*0.5,c,instant);
   const k=fx.comp||0; st.comp.threshold.value=-12-k*22; st.comp.ratio.value=2+k*4; sp(st.compWet.gain,k?1+k*0.6:0,c,instant); sp(st.compDry.gain,k?0:1,c,instant);
   if(st.pan.pan) sp(st.pan.pan,fx.pan||0,c,instant);
   sp(st.wdG.gain,(fx.width||0)*0.7,c,instant);
-  sp(st.rev.gain,(fx.rev||0)*1.1,c,instant); sp(st.dly.gain,(fx.dly||0)*0.9,c,instant);
+  if(!own('rev')) sp(st.rev.gain,(fx.rev||0)*1.1,c,instant); if(!own('dly')) sp(st.dly.gain,(fx.dly||0)*0.9,c,instant);
 }
 /* shared send effects: a hall reverb and a tempo-synced dotted-eighth delay, both after the track faders */
 function makeSends(c,dest,bpm){

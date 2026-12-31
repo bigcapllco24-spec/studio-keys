@@ -4,7 +4,7 @@
     <div class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
     <div><h1>Studio Keys</h1><div class="sub" id="greet">Your personal MIDI studio</div></div>
   </div>
-  <nav class="jump" aria-label="Sections"><a href="#studio">Studio</a><a href="#sounds">Sounds</a><a href="#effects">Effects</a><a href="#sing">Sing</a><a href="#stems">Stems</a><a href="#lab">Sound Lab</a><a href="#dj" id="djOpen" class="dj-open">DJ</a></nav>
+  <nav class="jump" aria-label="Sections"><a href="#studio">Studio</a><a href="#stage3" class="dj-open" data-stopen>3D Live</a><a href="#sounds">Sounds</a><a href="#effects">Effects</a><a href="#sing">Sing</a><a href="#stems">Stems</a><a href="#lab">Sound Lab</a><a href="#dj" id="djOpen" class="dj-open">DJ</a></nav>
   <div class="pills">
     <span class="themes" role="group" aria-label="Colour theme">
       <button type="button" data-theme="emerald" title="Emerald: bottle green and jade" style="background:#1fbf83;--sw:#14261f"></button>
@@ -155,6 +155,7 @@
     <div class="view-tabs" role="tablist" aria-label="Studio view">
       <button class="tab" type="button" role="tab" data-view="playlist" aria-selected="true">Tracks</button>
       <button class="tab" type="button" role="tab" data-view="mixer" aria-selected="false">Mixer</button>
+      <button class="btn small primary" type="button" data-stopen title="See the song in 3D and build it live with Keys">3D Live view</button>
       <button class="btn small ghost" type="button" id="undoBtn" title="Undo (Ctrl+Z)" disabled>↶ Undo</button>
       <button class="btn small ghost" type="button" id="redoBtn" title="Redo (Ctrl+Shift+Z)" disabled>↷ Redo</button>
       <span class="spacer"></span>
@@ -244,7 +245,7 @@
 
   <!-- SOUNDS -->
   <section class="panel rack" id="sounds" aria-labelledby="rackH">
-    <div class="panel-head"><h2 id="rackH">Sounds</h2><button class="btn small" type="button" id="setupKP">Set up keys &amp; pads</button></div>
+    <div class="panel-head"><h2 id="rackH">Sounds</h2><div class="row"><button class="btn small primary" type="button" id="morphOpenBtn" title="Design your own synth sounds">Open Morph synth</button><button class="btn small" type="button" id="setupKP">Set up keys &amp; pads</button></div></div>
     <div class="zones">
       <div class="zone k" id="zoneKeys" data-zone="keys"><span class="zl">Keys</span><span class="zn" id="zKeysName">Grand Piano</span><span class="zs" id="zKeysSub">Drop a sound here</span></div>
       <div class="zone p" id="zonePads" data-zone="pads"><span class="zl">Pads</span><span class="zn" id="zPadsName">Acoustic Kit</span><span class="zs" id="zPadsSub">Drop a sound here</span></div>
@@ -409,5 +410,23 @@
       <div class="dj-list"><div class="dj-th"><button type="button" data-sort="t">Title</button><button type="button" data-sort="artist" data-dir="▲">Artist</button><button type="button" data-sort="dur">Length</button><button type="button" data-sort="bpm">BPM</button><button type="button" data-sort="key">Key</button><span>Load</span></div><div id="djCrate" class="dj-crate" tabindex="0" role="table" aria-label="Songs. Arrow keys move, Enter loads."></div></div></div></div>
 </section>
 <footer class="credits"><p>Sound credits: Grand Piano from the Salamander Grand Piano V2 by Alexander Holm (CC BY 3.0). Sampled melodic instruments and basses from the FluidR3 GM SoundFont by Frank Wen (CC BY 3.0), via midi-js-soundfonts by Benjamin Gleitzman. Sampled drum kits and the hall reverb from the Tone.js audio collection (originally from Chris Wilson's web-audio-samples). 808, 909 and Trap kits and the synth basses are generated in the browser. Song splitting uses HTDemucs by Alexandre Défossez and Meta, run with ONNX Runtime Web by Microsoft (MIT).</p></footer>
+<!-- 3D LIVE VIEW (UX-30) -->
+<div class="stage3" id="stage3" role="dialog" aria-modal="true" aria-label="3D Live view" hidden>
+  <div class="mtop"><b class="mlogo" id="s3Title">Song</b><button class="btn small primary" type="button" id="s3Play">Play</button><span class="mono" id="s3Pos">1.1</span><span class="st-sn" id="s3SecN"></span><span class="mono muted" id="s3Bpm"></span><button class="btn small" type="button" id="s3Undo">Undo</button><span class="spacer"></span>
+    <label>Flat <input type="range" id="s3Tilt" min="0" max="100" aria-label="Tilt from flat to 3D"> 3D</label><label>Zoom <input type="range" id="s3Zoom" min="0" max="100" value="0"></label><button class="btn small" type="button" id="s3Close">Back to studio</button></div>
+  <div class="st-body"><div class="st-mainv">
+      <div class="st-view"><canvas id="s3Floor" aria-hidden="true"></canvas><canvas id="s3GL" aria-hidden="true"></canvas><canvas id="s3Over" role="img" aria-label="Your song in 3D. Each track is a lane and time runs left to right. Click a part to point at it; the arrow keys move the pointer."></canvas><div class="st-lanes3" id="s3Lanes" role="group" aria-label="Tracks"></div><div class="st-empty" id="s3Empty"><h2>Nothing here yet</h2><p>Press “Build a song with me”, or tell Keys what you want to hear.</p></div><p class="st-empty" id="s3No3d" hidden>This browser has 3D graphics switched off, so the blocks can’t be drawn. Everything else here still works.</p></div>
+      <div class="st-point" id="s3Point"><span class="st-pt">You’re pointing at <b id="s3Pt"></b></span><span class="row" id="s3Ask"></span></div>
+      <div class="st-ctl" id="s3Ctl" role="group" aria-label="Live controls"></div></div>
+    <aside class="st-side" aria-label="Keys"><div class="st-talk" id="s3Talk"></div>
+      <div class="st-keysbox"><div class="seg" id="s3Mode" role="group" aria-label="How much Keys does by itself"><button type="button" data-km="suggest">Suggest</button><button type="button" data-km="ask">Ask first</button><button type="button" data-km="drive">Drive</button></div><span class="hint" id="s3ModeN"></span><label id="s3StyleL">Style <select class="select inline" id="s3Style"></select></label><button class="btn primary" type="button" id="s3Go">Build a song with me</button><ul class="st-plan" id="s3Plan" aria-label="The plan"></ul></div></aside></div>
+  <div class="st-piano"><div><b id="s3Sound"></b><span class="hint" id="s3Midi"></span></div><div class="mkeys" id="s3Keys" aria-hidden="true"></div></div>
+</div>
+<div class="morph" id="morph" role="dialog" aria-modal="true" aria-label="Morph synth" hidden>
+  <div class="mtop"><b class="mlogo">Morph</b><div class="mpick"><button type="button" class="mb" id="mPrev" aria-label="Previous sound">‹</button><select class="select inline" id="mPick" aria-label="Choose a sound"></select><button type="button" class="mb" id="mNext" aria-label="Next sound">›</button></div><input class="input inline" id="mName" maxlength="40" aria-label="Sound name"><button class="btn small" type="button" id="mUndo">Undo</button><button class="btn small" type="button" id="mRedo">Redo</button><button class="btn small" type="button" id="mRnd" title="Make a random variation">Surprise me</button><button class="btn small" type="button" id="mNew">New</button><button class="btn small" type="button" id="mCopy">Copy</button><select class="select inline" id="mUse" aria-label="Use this sound on a track"></select><span class="spacer"></span><button class="btn small" type="button" id="mPlay">▶ Play song</button><button class="btn small primary" type="button" id="mClose">Done</button><input type="file" id="mFile" accept="audio/*,.wav,.mp3,.aif,.aiff,.flac,.m4a,.ogg" hidden></div>
+  <div class="mbar"><div class="tabs" role="tablist" aria-label="Morph pages"><button class="tab" type="button" role="tab" data-mt="sound">Sound</button><button class="tab" type="button" role="tab" data-mt="fx">Effects</button><button class="tab" type="button" role="tab" data-mt="links">Connections</button></div><div class="mread mono" id="mRead" aria-live="polite"></div><div class="mmacs" id="mMac" aria-label="Macros"></div></div>
+  <div class="mbody"><div class="mmain" id="mMain"></div><div class="mmods" id="mMods"></div></div>
+  <div class="mkeys" id="mKeys" aria-hidden="true"></div>
+</div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script type="application/json" id="samples">__SAMPLES__</script>

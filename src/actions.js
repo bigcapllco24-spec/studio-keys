@@ -16,9 +16,10 @@ function findTrack(ref){
 function resolveInst(name,want){
   if(!name) return null; if(INST.has(name)) return name;
   const n=String(name).toLowerCase().replace(/[_-]+/g,' ').trim(); let hit=null;
-  const ok=I=>!want||(want==='drums'?I.drums:want==='bass'?I.cat==='Bass':!I.drums);
-  for(const id of ORDER){ const I=INST.get(id); if(!ok(I)) continue; const nm=I.name.toLowerCase(); if(nm===n||id.toLowerCase()===n.replace(/ /g,'')) return id; if(!hit&&(nm.includes(n)||n.includes(nm))) hit=id; }
+  const ok=I=>!want||(want==='drums'?I.drums:want==='bass'?I.cat==='Bass'||I.bass:!I.drums);
+  for(const id of ORDER){ const I=INST.get(id); if(!ok(I)) continue; const nm=I.name.toLowerCase(); if(nm===n||id.toLowerCase()===n.replace(/ /g,'')) return id; if(!hit&&((nm.includes(n)&&!I.morph)||n.includes(nm))) hit=id; }
   if(!hit) for(const [k,re] of INST_WORDS){ if(re.test(n) && INST.get(k) && ok(INST.get(k))) return k; }
+  if(!hit) for(const id of ORDER){ const I=INST.get(id); if(I.morph&&ok(I)&&n.length>3&&I.name.toLowerCase().includes(n)) return id; }
   if(!hit && want==='drums' && /808/.test(n)) return 'kit808';
   return hit;
 }

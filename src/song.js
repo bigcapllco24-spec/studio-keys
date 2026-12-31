@@ -118,7 +118,8 @@ function songAdd(o={}){ const src=o.copyOf?songFind(o.copyOf):null; let made=nul
     const s={id:songNewId(S),name:songUniqueName(o.name||(src?src.name:SONG_KIND_NAME[kind]||'Section'),S),kind,bars:clamp(Math.round(+o.bars||(src?src.bars:8)),1,64),end:src&&src.end?Object.assign({},src.end):null,parts:{}};
     if(src&&src.off) s.off=src.off;
     PROJ.tracks.forEach(t=>{ const sp=src&&src.parts[t.id]; s.parts[t.id]=sp?JSON.parse(JSON.stringify(sp)):songDefaultPart(t,kind); });
-    const at=o.at==null?(src?S.indexOf(src)+1:S.length):clamp(Math.round(o.at),0,S.length); S.splice(at,0,s); made=s; },{structure:true});
+    const at=o.at==null?(src?S.indexOf(src)+1:S.length):clamp(Math.round(o.at),0,S.length); S.splice(at,0,s); made=s;
+    if(src&&PROJ.auto) PROJ.auto=PROJ.auto.concat(PROJ.auto.filter(x=>x.s===src.id).map((x,i)=>Object.assign({},x,{id:x.id+'c'+made.id+i,s:made.id}))); },{structure:true});
   SONG.view.sel=made.id; songViewSave(); songFlash({sections:[made.id]},o.chip===false?null:`${src?'Copied '+src.name+' to':'Added'} ${made.name} · ${made.bars} bars`); return made; }
 const songDuplicate=(ref,at)=>{ const s=songFind(ref); return s?songAdd({copyOf:s.id,at}):null; };
 function songRemove(ref){ const s=songFind(ref); if(!s) return false; const S=songSections(); if(S.length<2){ toast('A song needs at least one section.'); return false; }

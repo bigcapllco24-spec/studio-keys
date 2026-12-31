@@ -56,7 +56,7 @@ function projectState(){
   return {arrangement:typeof songSummary==='function'?songSummary():null,name:PROJ.name,bpm:CTRL.bpm,bars:PROJ.bars,key:PROJ.key?keyName(PROJ.key):`auto (${keyName(projectKey())})`,style:PROJ.style||null,playing:TR.running,
     tracks:PROJ.tracks.map(t=>({name:t.name,role:t.role,instrument:t.kind==='audio'?'recorded audio':(INST.get(t.inst)||{}).name,notes:t.events.length,volume:Math.round(t.vol*100),muted:!!t.mute,soloed:!!t.solo,generated:!!t.gen})),
     taste:TASTE.profile?{artists:(TASTE.profile.artists||[]).slice(0,12),styles:(TASTE.profile.styles||[]).map(s=>s.style),playlists:(TASTE.profile.playlists||[]).map(p=>p.name+(p.style?' ('+p.style+')':'')).slice(0,8)}:null,
-    vibe:PROJ.ref||null,
+    vibe:PROJ.ref||null,pointing:STAGE.open&&PROJ.tracks.length?{track:stTrack().name,section:stSec().name}:null,
     keysSound:zoneInst('keys').name,padsSound:zoneInst('pads').name,effects:FX.slots.map(s=>`${FX_LIB[s.type].name} ${Math.round(s.amount*100)}%`)};
 }
 async function detectEngine(){
@@ -67,7 +67,7 @@ async function detectEngine(){
 function showEngine(){ $('#asEngine').innerHTML=ASSIST.engine?`<span class="led on"></span>AI: ${ASSIST.engine==='claude'?'Claude':'Llama 3.3 on Cloudflare'}`:`<span class="led warn"></span>Basic mode (AI works on the live site)`; }
 async function handleRequest(text){
   text=String(text||'').trim(); if(!text) return; ensureAudio();
-  addBubble('me',text); ASSIST.history.push({role:'user',content:text}); LAST_TEXT.text=text;
+  addBubble('me',text); if(stageHandle(text)) return; text=stageContext(text); ASSIST.history.push({role:'user',content:text}); LAST_TEXT.text=text;
   ASSIST.busy=true; setOrb('thinking','Working on it…');
   let reply='', done=[];
   if(ASSIST.engine){
