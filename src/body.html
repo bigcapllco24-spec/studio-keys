@@ -160,6 +160,7 @@
       <button class="btn small ghost" type="button" id="redoBtn" title="Redo (Ctrl+Shift+Z)" disabled>↷ Redo</button>
       <span class="spacer"></span>
       <button class="btn small" type="button" data-add="empty">+ Empty instrument track</button>
+      <button class="btn small" type="button" id="addMorph" title="A new track with a synth sound you design yourself">+ Morph synth track</button>
       <button class="btn small" type="button" data-add="beat">+ Empty beat</button>
       <button class="btn small" type="button" data-add="voice">🎤 Voice note</button>
       <button class="btn small" type="button" data-add="sing">● Sing a melody</button>
@@ -184,6 +185,7 @@
       <div class="drop-hint">Drop audio or MIDI files to add them as tracks</div>
       <div class="playhead" id="playhead"></div>
     </div>
+    <div class="mslot" id="mSlot" hidden></div>
     <div id="mixerView" hidden></div>
 
     <div class="editor" id="editor" hidden>
@@ -423,9 +425,10 @@
   <div class="st-piano"><div><b id="s3Sound"></b><span class="hint" id="s3Midi"></span></div><div class="mkeys" id="s3Keys" aria-hidden="true"></div></div>
 </div>
 <div class="morph" id="morph" role="dialog" aria-modal="true" aria-label="Morph synth" hidden>
-  <div class="mtop"><b class="mlogo">Morph</b><div class="mpick"><button type="button" class="mb" id="mPrev" aria-label="Previous sound">‹</button><select class="select inline" id="mPick" aria-label="Choose a sound"></select><button type="button" class="mb" id="mNext" aria-label="Next sound">›</button></div><input class="input inline" id="mName" maxlength="40" aria-label="Sound name"><button class="btn small" type="button" id="mUndo">Undo</button><button class="btn small" type="button" id="mRedo">Redo</button><button class="btn small" type="button" id="mRnd" title="Make a random variation">Surprise me</button><button class="btn small" type="button" id="mNew">New</button><button class="btn small" type="button" id="mCopy">Copy</button><select class="select inline" id="mUse" aria-label="Use this sound on a track"></select><span class="spacer"></span><button class="btn small" type="button" id="mPlay">▶ Play song</button><button class="btn small primary" type="button" id="mClose">Done</button><input type="file" id="mFile" accept="audio/*,.wav,.mp3,.aif,.aiff,.flac,.m4a,.ogg" hidden></div>
-  <div class="mbar"><div class="tabs" role="tablist" aria-label="Morph pages"><button class="tab" type="button" role="tab" data-mt="sound">Sound</button><button class="tab" type="button" role="tab" data-mt="fx">Effects</button><button class="tab" type="button" role="tab" data-mt="links">Connections</button></div><div class="mread mono" id="mRead" aria-live="polite"></div><div class="mmacs" id="mMac" aria-label="Macros"></div></div>
+  <div class="mtop" id="mTop"><b class="mlogo">Morph</b><span class="mfor" id="mFor"></span><i class="mbrk"></i><div class="mpick"><button type="button" class="mb" id="mPrev" aria-label="Previous sound">‹</button><select class="select inline" id="mPick" aria-label="Choose a sound"></select><button type="button" class="mb" id="mNext" aria-label="Next sound">›</button></div><input class="input inline" id="mName" maxlength="40" aria-label="Sound name"><button class="btn small" type="button" id="mUndo">Undo</button><button class="btn small" type="button" id="mRedo">Redo</button><button class="btn small" type="button" id="mRnd" title="Make a random variation">Surprise me</button><button class="btn small" type="button" id="mNew">New</button><button class="btn small" type="button" id="mCopy">Copy</button><select class="select inline" id="mUse" aria-label="Use this sound on a track"></select><button class="btn small" type="button" id="mBack" hidden></button><span class="spacer"></span><button class="btn small" type="button" id="mPlay">▶ Play song</button><button class="btn small" type="button" id="mFull" title="Open the full Morph screen with everything on one page">Full screen</button><button class="btn small primary" type="button" id="mClose">Done</button><input type="file" id="mFile" accept="audio/*,.wav,.mp3,.aif,.aiff,.flac,.m4a,.ogg" hidden></div>
+  <div class="mbar"><div class="tabs" role="tablist" aria-label="Morph pages"><button class="tab big" type="button" role="tab" data-mt="sound">Sound</button><button class="tab mini" type="button" role="tab" data-mt="osc">Waves</button><button class="tab mini" type="button" role="tab" data-mt="fil">Filters</button><button class="tab mini" type="button" role="tab" data-mt="env">Envelopes</button><button class="tab mini" type="button" role="tab" data-mt="lfo">LFOs</button><button class="tab" type="button" role="tab" data-mt="fx">Effects</button><button class="tab mini" type="button" role="tab" data-mt="voice">Voice</button><button class="tab" type="button" role="tab" data-mt="links">Connections</button></div><div class="mread mono" id="mRead" aria-live="polite"></div><div class="mmacs" id="mMac" aria-label="Macros"></div></div>
   <div class="mbody"><div class="mmain" id="mMain"></div><div class="mmods" id="mMods"></div></div>
+  <div class="mstripe" id="mStripe"></div>
   <div class="mkeys" id="mKeys" aria-hidden="true"></div>
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
