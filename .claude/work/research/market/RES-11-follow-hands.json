@@ -1,0 +1,30 @@
+{
+ "item": "RES-11-follow-hands",
+ "verdict": "good",
+ "score": 4,
+ "why": "Chord-follow accompaniment is proven (arranger keyboards for decades; Scaler 3 Bass Follow; Logic Session Players follow the Chord track; AI MIDI Orchestrator 1.7 follows played chords, 28 Dec), and melodic house is built on bass and arps over a few held chords. Nobody pairs it with a talking, vibe-aware browser studio. The risk is response time and chord guessing on 2-note shapes.",
+ "improve": [
+  "Switch on the next beat by default, with a 'wait for the bar' option, and show the chord name heard",
+  "Let the user name the followers ('just the bass') to respect one element at a time",
+  "'Keep it' saves the user's chords with their timing, so the harmony is theirs"
+ ],
+ "similar": [
+  {
+   "title": "Scaler 3",
+   "url": "https://scalermusic.com/products/scaler-3"
+  },
+  {
+   "title": "Logic Pro Session Players follow chords",
+   "url": "https://support.apple.com/guide/logicpro/follow-rhythm-of-chords-and-other-tracks-lgcpca8dca3d/mac"
+  },
+  {
+   "title": "Hit Arranger chord recognition",
+   "url": "https://hit-arranger.com/docs/chord-recognition"
+  },
+  {
+   "title": "AI MIDI Orchestrator 1.7",
+   "url": "https://github.com/maurizioorani/AiOrchestrator/releases/tag/v1.7"
+  }
+ ],
+ "at": "2027-01-02"
+}

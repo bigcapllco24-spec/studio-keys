@@ -1,0 +1,219 @@
+{
+ "id": "RES-11",
+ "title": "Market and ideas sweep, 2 Jan 2027",
+ "for": [
+  "lead",
+  "assistant-dev",
+  "sound-engine-dev",
+  "studio-ux-dev",
+  "qa-tester"
+ ],
+ "question": "What's new since about 25 Dec 2026 in AI music, DAWs and controllers (and NAMM 2027 teasers); what changes AI-10, AI-11, AI-13, SE-6, UX-16, SE-12, SE-13, SE-14, UX-26; 2-3 new ideas.",
+ "bottomLine": "A quiet New Year week. The real news is in voice-to-notes and stems: Suno Liner Notes shipped (29 Dec); Akai MPC 3.11, Mureka-Synth and Transkr 4.3 keep more of how you sang; and an MIT-licensed SCNet splitter (44.5 MB, 4 stems) runs in the browser, giving SE-6 a clean model we can host ourselves (Meta's 12-stem DeFormer is non-commercial only). Nothing blocks our items: Haiku 5.5 and Workers AI are unchanged; AI-13 gets one caution about LiveKit's training voices. Ideas: Follow my hands (M), Sing it with feel (M), Play it in (S-M).",
+ "findings": [
+  "Suno Liner Notes v1 live 29 Dec: private, unlisted record of how a song was made (auto labels on AI use + up to 3,000-character authorship statement); human badge not yet. Covers most of RES-10 idea 3.",
+  "Suno Studio 2.1 (21 Dec, missed last week): Vocal Tune, Video Tracks, context Actions (split stems, convert to MIDI, hummed clip to another instrument). Paid plans.",
+  "Suno Spin backlash (25-27 Dec): remixing is on by default, so anyone can start a Spin from public songs; Suno points to the per-song switch. People care about their ideas being reused without asking.",
+  "Voice-to-notes wave: Akai MPC 3.11 Pitch to MIDI (live singing, mono/poly), Mureka-Synth (24 Dec, MIDI or sung pitch curve to singing or solo instrument, offline, one note at a time), Transkr 4.3 (sung dynamics, key/chord out as MIDI CC), ToMIDI (browser Basic Pitch).",
+  "Google GemJam (22 Dec, Apache 2.0): coding-agent skills for MIDI, theory, piano roll, browser synth, chord analysis. Reports say ChatGPT/Codex now refuse to write original MIDI (unconfirmed).",
+  "Deezer AI-music filter live 21 Dec (about 90,000 fully AI tracks a day, per Deezer).",
+  "Meta DeFormer: 12 stems, best in a blind test with professionals, but CC BY-NC 4.0 and gated: unusable for us.",
+  "SCNet in the browser (MIT; weights MIT per author): 4 stems, 44.5 MB, about 2.8x real time on 16 WASM threads; needs cross-origin isolation headers. Trained on MUSDB18-HQ (education licence), which is unresolved.",
+  "FL Studio 2026.2.3 (21 Dec): 6-stem model and a much faster 4-stem model.",
+  "BandLab Studio paid from 22 Jan; MIDI exports only from inside Studio; free accounts get 2 Splitter songs a day.",
+  "Ableton Live 13 still 13.0b32 (18 Dec); Bitwig 6.2 beta; Logic nothing new.",
+  "NAMM 28-30 Jan: inMusic 22 unnamed products + Creator Lab; Akai MPC Sample Key teased; Sparkeys lit 36-key AI MIDI keyboard (keys show what to play, AI turns a melody into a song); Force G2 still a rumour. Faderfox Christa 82-knob controller (26 Dec).",
+  "AI-11: Haiku 5.5 unchanged ($0.10/$0.50, cache read $0.01); prompts over 100K tokens cost 5x. No new Workers AI LLMs or retirements since 14 Dec.",
+  "AI-13: LiveKit WakeWord 2.2.0 adds pronunciation preview; forum thread (26 Dec) warns two TTS providers used for training forbid training on their output. Porcupine v5 web still needs a Picovoice key.",
+  "SE-12: AI MIDI Orchestrator 1.7 builds energy from a drawn curve through who plays, density and velocity, not faders.",
+  "SE-13/SE-14: vast-websynth (11 Dec) made master volume separate from sounds and levelled factory presets to within ±2.1 dB with a per-preset level placed after distortion; GForce levels presets to about -6 dB at full velocity, measuring poly patches with 4 notes held.",
+  "AI-10, UX-16, UX-26: no change. Chrome 160 stable due 5 Jan (shared AudioWorklet message port; nothing for speech on desktop)."
+ ],
+ "recommendations": [
+  "Lead: post ideas 1-3 to HQ research/RES-11; update RES-10 'Made by you' (Suno shipped Liner Notes 29 Dec, so ours is catch-up and private).",
+  "Lead/SE-6: add SCNet web (4 stems, MIT, 44.5 MB, self-hosted) as an option next to HTDemucs-6s; hosting via our Worker streaming a GitHub Release asset (no new binding) or R2 (new binding, owner OK); cross-origin isolation headers are a Worker change (owner OK), test with the Spotify login. Don't use DeFormer.",
+  "assistant-dev/AI-13: train the wake word only on voices whose terms allow training (or the bundled MIT Piper voices), get LiveKit's answer in writing, use the 2.2 pronunciation preview, and compare 'Keys' against 'hey Keys' for false alarms.",
+  "assistant-dev/AI-11: keep prompt plus memory well under 100K tokens; no new model candidates.",
+  "sound-engine-dev/SE-14: one level test for all sounds (4-note chord held 2 s at velocity 100 for pads, keys and plucks; one note for mono sounds), each within ±1.5-2 dB of a reference by short-term LUFS, per-sound trim after drive; player and master volume not part of a sound (SE-13).",
+  "sound-engine-dev/SE-12: carry drop energy through part density and velocity per section, not only gain.",
+  "Lead: BandLab MIDI export ends with free Studio on 22 Jan; a 'Coming from BandLab? Drop your stems here' request still fits."
+ ],
+ "ideas": [
+  {
+   "name": "Follow my hands: the band follows the chords you hold",
+   "hook": "'Keys, follow my chords': hold chords on your MIDI keyboard over the beat and the bassline and arp move with you on the next beat; 'keep it' turns your chord changes into the Chords part.",
+   "loop": "Ask (name the followers: bass, arp, pad) -> loop plays -> hold chords with the left hand -> Keys reads each chord (song key decides 2-note shapes) and moves followers on the next beat or bar -> 'keep it' saves your chords with your timing plus the follower parts in one Undo step -> 'another bass' swaps only the follower.",
+   "why": "Melodic house runs on bass and arps that follow a few held chords. Arranger keyboards, Scaler 3, Logic Session Players and AI MIDI Orchestrator 1.7 (28 Dec) all follow your chords, but none is a talking browser studio that knows your vibe. The user plays the harmony; Keys plays along.",
+   "scope": "M",
+   "reuse": "midi.js input, RES-6 chord templates, SE-4 voicings, bass/arp generators in music.js and groove.js, studio.js bar scheduler, MIDI take recording.",
+   "risks": "Slow response feels bad (switch on the next 1/8 or beat, option for the bar); 2-note and inverted shapes are ambiguous (use song key and lowest note); only the followers the user asked for play (one element at a time).",
+   "similar": "Yamaha-style arranger chord recognition (Hit Arranger), Scaler 3 Bind to Keyboard + Bass Follow Track, Logic Session Players following the Chord track, AI MIDI Orchestrator 1.7."
+  },
+  {
+   "name": "Sing it with feel: your slides become glide",
+   "hook": "Sing a lead with slides and scoops and say 'keep my slides': the synth lead plays your notes with your glides, scoops and light vibrato, like an Afterlife-style mono lead.",
+   "loop": "Sing the lead -> notes placed as sung (UX-14) -> 'with feel' adds your pitch movement as glide between notes and gentle bend inside long notes, and loudness as velocity -> amount control 0-100% (default light) -> 'less wobble' / 'more glide' -> MIDI export carries the bends.",
+   "why": "Big melodic techno leads live on portamento and pitch movement, and drawing that by mouse is slow. Tools now keep more of how you sang (Mureka-Synth 24 Dec renders a sung pitch curve as an instrument, audio only; Transkr 4.3 keeps sung dynamics; Dubler 2 sends live pitch bend). Ours keeps editable notes and adds the feel.",
+   "scope": "M",
+   "reuse": "The pitch track audioToNotes already computes, UX-10/UX-14 take recorder, mono synth voices (add glide if missing), piano roll for a bend line.",
+   "risks": "Untrained voices wobble (smooth hard, small bends ±1-2 semitones by default); needs per-note pitch bend in the engine and MIDI export; chords and bass stay plain; mod wheel not yet recorded in takes.",
+   "similar": "Vochlea Dubler 2 pitch bend, Mureka-Synth, Suno Studio 2.1 Actions (hum into another instrument), Melodyne pitch drift, Mirelo Audio-to-MIDI 2 velocity."
+  },
+  {
+   "name": "Play it in: Keys shows you the notes, you play its part",
+   "hook": "'Keys, show me the chords': Keys lights the notes of its part on the on-screen keyboard or controller replica; you play it over the beat and your take replaces Keys' part with your timing and touch.",
+   "loop": "Pick a part Keys made -> 'show me' -> notes light one chord ahead, wait mode pauses until you press the right keys -> 2 or 4 bars loop -> 'keep my take' (old part stays in Undo) -> the part is marked 'played by you'.",
+   "why": "Many melodic house producers aren't keyboard players. Playing a part in gives it human feel and turns a generated part into one the user played, which matters now that Suno Liner Notes (29 Dec) and streaming rules reward human input. Sparkeys (NAMM, 28 Jan) builds a product on lit keys plus AI songs.",
+   "scope": "S-M",
+   "reuse": "Controller replica (controller.js), on-screen keyboard (play.js), MIDI take recording, the take tags behind 'Made by you'.",
+   "risks": "Can feel like a lesson app (frame it as 'play it in', not a course); lit keys on hardware are mostly closed (Komplete Kontrol Light Guide, LUMI), so on-screen first; must never slow the talk-and-sing flow.",
+   "similar": "Sparkeys (NAMM 2027), NI Komplete Kontrol Light Guide, ROLI LUMI, Synthesia, Scaler 3 Keys Lock."
+  }
+ ],
+ "sources": [
+  {
+   "title": "Suno Liner Notes help (29 Dec)",
+   "url": "https://help.suno.com/en/articles/15389441"
+  },
+  {
+   "title": "Suno Studio 2.1 (21 Dec)",
+   "url": "https://suno.com/blog/studio-2-1"
+  },
+  {
+   "title": "Suno remix defaults and Spin backlash (WATMM)",
+   "url": "https://wearethemusicmakers.co/news/2026/12/suno-remix-argument-what-a-maker-can-switch-off"
+  },
+  {
+   "title": "Deezer AI music filter (21 Dec)",
+   "url": "https://newsroom-deezer.com/2026/12/deezer-activates-ai-music-filter"
+  },
+  {
+   "title": "Google GemJam (AI Musicpreneur)",
+   "url": "https://www.aimusicpreneur.com/ai-tools-news/google-gemjam-ai-midi-generator-agent-skills-december-2026/"
+  },
+  {
+   "title": "AI Musicpreneur news list",
+   "url": "https://www.aimusicpreneur.com/ai-tools-news/category/news"
+  },
+  {
+   "title": "Akai MPC 3.11 Pitch to MIDI (WATMM)",
+   "url": "https://wearethemusicmakers.co/news/2026/12/akai-mpc-3-11-pitch-to-midi-event-mute"
+  },
+  {
+   "title": "Mureka-Synth (WATMM)",
+   "url": "https://wearethemusicmakers.co/news/2026/12/mureka-synth-zero-shot-singing-voice-instrument-notes-in"
+  },
+  {
+   "title": "Transkr 4.3",
+   "url": "http://analoguesamples.com/algoriffix-updates-transkr-to-v4-3-with-midi-cc-output-70697"
+  },
+  {
+   "title": "ToMIDI",
+   "url": "https://www.welaunch.sh/products/tomidi-2"
+  },
+  {
+   "title": "AI MIDI Orchestrator 1.7",
+   "url": "https://github.com/maurizioorani/AiOrchestrator/releases/tag/v1.7"
+  },
+  {
+   "title": "Meta DeFormer model card",
+   "url": "https://huggingface.co/facebook/DeFormer"
+  },
+  {
+   "title": "DeFormer licence and scores (themusic.tech)",
+   "url": "https://themusic.tech/news/meta-deformer-12-stem-music-source-separation-model"
+  },
+  {
+   "title": "SCNet in the browser",
+   "url": "https://github.com/elicwhite/scnet-web-wasm"
+  },
+  {
+   "title": "SCNet weights licence confirmation",
+   "url": "https://github.com/starrytong/SCNet/issues/35"
+  },
+  {
+   "title": "FL Studio 2026.2.3",
+   "url": "https://forum.image-line.com/viewtopic.php?t=344210"
+  },
+  {
+   "title": "Cloudflare Workers limits",
+   "url": "https://developers.cloudflare.com/workers/platform/limits/"
+  },
+  {
+   "title": "BandLab free plan update",
+   "url": "https://help.bandlab.com/hc/en-us/articles/63415042774553-An-update-to-BandLab-s-Free-Plan"
+  },
+  {
+   "title": "BandLab: export MIDI first (AI Musicpreneur)",
+   "url": "https://www.aimusicpreneur.com/ai-tools-news/bandlab-studio-no-longer-free"
+  },
+  {
+   "title": "Ableton Live 13 beta release notes",
+   "url": "https://www.ableton.com/en/release-notes/live-13-beta/"
+  },
+  {
+   "title": "NAMM 2027 real vs rumour (Dead Oscillator)",
+   "url": "https://deadoscillator.com/guides/namm-2027-new-synths-and-plugins"
+  },
+  {
+   "title": "inMusic NAMM 2027",
+   "url": "https://www.inmusicbrands.com/namm2027"
+  },
+  {
+   "title": "Sparkeys press kit",
+   "url": "https://www.sparkeys.app/press"
+  },
+  {
+   "title": "Faderfox Christa (Synth Anatomy)",
+   "url": "https://synthanatomy.com/2026/12/faderfox-christa-a-fully-customizable-82-knob-midi-controller.html"
+  },
+  {
+   "title": "Claude Haiku 5.5 pricing",
+   "url": "https://platform.claude.com/docs/en/models/haiku-5-5/overview"
+  },
+  {
+   "title": "Workers AI model status (checked 30 Dec)",
+   "url": "https://aimodeloverview.com/providers/cloudflare-workers-ai"
+  },
+  {
+   "title": "LiveKit WakeWord 2",
+   "url": "https://livekit.com/blog/livekit-wakeword-2"
+  },
+  {
+   "title": "LiveKit WakeWord releases",
+   "url": "https://github.com/livekit/livekit-wakeword/releases"
+  },
+  {
+   "title": "LiveKit training-voice terms thread",
+   "url": "https://community.livekit.io/t/where-to-get-written-confirmation-on-commercial-use-of-a-livekit-wakeword-model-trained-via-inference-tts/2901"
+  },
+  {
+   "title": "Chrome 160 release notes",
+   "url": "https://chromestatus.com/release-notes/160"
+  },
+  {
+   "title": "GForce preset levelling",
+   "url": "https://www.gforcesoftware.com/blog/the-gforce-preset-browser-a-sound-designers-guide"
+  },
+  {
+   "title": "vast-websynth levelled presets",
+   "url": "https://github.com/status201/vast-websynth/pull/204"
+  },
+  {
+   "title": "Scaler 3",
+   "url": "https://scalermusic.com/products/scaler-3"
+  },
+  {
+   "title": "Logic Session Players follow chords",
+   "url": "https://support.apple.com/guide/logicpro/follow-rhythm-of-chords-and-other-tracks-lgcpca8dca3d/mac"
+  },
+  {
+   "title": "Hit Arranger chord recognition",
+   "url": "https://hit-arranger.com/docs/chord-recognition"
+  },
+  {
+   "title": "Vochlea Dubler 2 review (MusicRadar)",
+   "url": "https://www.musicradar.com/reviews/vochlea-dubler-2"
+  }
+ ]
+}

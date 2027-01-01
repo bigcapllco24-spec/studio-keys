@@ -1,0 +1,30 @@
+{
+ "item": "RES-11-sing-feel",
+ "verdict": "good",
+ "score": 4,
+ "why": "Tools are moving from 'which notes' to 'how you sang': Mureka-Synth (24 Dec) turns a sung pitch curve into an instrument, Transkr 4.3 keeps sung dynamics, Dubler 2 sends pitch bend live. Glide and pitch movement define melodic techno leads. We'd be the one that keeps editable notes plus your feel, in the browser, from a sung take.",
+ "improve": [
+  "Default to a light amount with strong smoothing; 'less wobble' one word away",
+  "Apply to mono leads only; keep chords and bass plain",
+  "Show the bend line in the piano roll so it's editable, and export it in MIDI"
+ ],
+ "similar": [
+  {
+   "title": "Vochlea Dubler 2 review (MusicRadar)",
+   "url": "https://www.musicradar.com/reviews/vochlea-dubler-2"
+  },
+  {
+   "title": "Mureka-Synth (WATMM)",
+   "url": "https://wearethemusicmakers.co/news/2026/12/mureka-synth-zero-shot-singing-voice-instrument-notes-in"
+  },
+  {
+   "title": "Transkr 4.3",
+   "url": "http://analoguesamples.com/algoriffix-updates-transkr-to-v4-3-with-midi-cc-output-70697"
+  },
+  {
+   "title": "Suno Studio 2.1",
+   "url": "https://suno.com/blog/studio-2-1"
+  }
+ ],
+ "at": "2027-01-02"
+}

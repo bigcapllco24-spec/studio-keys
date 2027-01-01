@@ -1,0 +1,26 @@
+{
+ "item": "RES-11-play-it-in",
+ "verdict": "good",
+ "score": 3,
+ "why": "Lit-key guidance is a whole product at NAMM 2027 (Sparkeys) and has long existed (Komplete Kontrol Light Guide, ROLI LUMI, Synthesia), but those aim at learners. For producers the draw is human feel and 'played by you' credit, which matters now that Suno Liner Notes (29 Dec) and streaming rules reward human input. Fewer producers will use it than ideas 1-2.",
+ "improve": [
+  "Frame it as 'play it in', not a lesson",
+  "Start on the on-screen keyboard and controller replica; hardware lights later",
+  "Tag the part 'played by you' and feed the 'Made by you' record"
+ ],
+ "similar": [
+  {
+   "title": "Sparkeys press kit",
+   "url": "https://www.sparkeys.app/press"
+  },
+  {
+   "title": "Scaler 3 (Keys Lock)",
+   "url": "https://scalermusic.com/products/scaler-3"
+  },
+  {
+   "title": "Suno Liner Notes",
+   "url": "https://help.suno.com/en/articles/15389441"
+  }
+ ],
+ "at": "2027-01-02"
+}
