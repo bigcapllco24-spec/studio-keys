@@ -86,8 +86,10 @@ function songFlat(t){ songFlatReset(); let f=SONG.flat.get(t.id); if(f) return f
     /* the transition at the end of a section (AI-1, actions.js): transitionCut says which notes stop (a gap, a kick drop), transitionEvents adds the drum roll, fill and the crash on the next downbeat */
     const tr=t.kind==='notes'&&s.end&&s.end.to&&s.end.to!=='none', cut=tr&&typeof transitionCut==='function'?songTry(()=>transitionCut(s,t)):null;
     if(p&&p.on&&t.kind==='notes'){ const ev=songPatEvents(t,p.variant), wo=drum&&p.without&&p.without.length?new Set(p.without.flatMap(g=>DRUM_GROUPS[g]||[g])):null;
-      for(let k=Math.floor(off/L);k*L-off<len;k++) for(const e of ev){ if(e.b>=L) continue; const rb=k*L+e.b-off; if(rb<0||rb>=len) continue; if(wo&&wo.has(drumPiece(e.n))) continue;
-        let d=Math.min(e.d,len-rb); if(cut&&cut.length){ let skip=false; for(const c of cut){ if(c.only&&!(drum&&c.only.includes(drumPiece(e.n)))) continue; if(rb>=c.from-SONG_EARLY){ skip=true; break; } if(!c.only) d=Math.min(d,c.from-rb); } if(skip) continue; }
+      for(let k=Math.floor(off/L);k*L-off<len;k++) for(const e of ev){ if(e.b>=L||e.w&&t.wheels) continue; put(e,k*L+e.b-off); }
+      if(drum&&t.wheels) wheelsIn(t,ev).forEach(w=>wheelHits(t.wheels[w],0,len,(B,h)=>put({n:h.n,v:h.v,d:0.25},B)));
+      function put(e,rb){ if(rb<0||rb>=len) return; if(wo&&wo.has(drumPiece(e.n))||drum&&drumMuted(t,e.n)) return;
+        let d=Math.min(e.d,len-rb); if(cut&&cut.length){ let skip=false; for(const c of cut){ if(c.only&&!(drum&&c.only.includes(drumPiece(e.n)))) continue; if(rb>=c.from-SONG_EARLY){ skip=true; break; } if(!c.only) d=Math.min(d,c.from-rb); } if(skip) return; }
         f.push({B:b0+rb,d,n:e.n,v:e.v}); }
     }
     if(drum&&tr&&typeof transitionEvents==='function'){ const more=S[S.length-1]!==s?4:0, gap=(cut||[]).filter(c=>!c.only).reduce((a,c)=>Math.min(a,c.from),len);

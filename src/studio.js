@@ -171,7 +171,8 @@ function tick(){
     if(L>0 && PLAYING.has(LOOP.state)){
       for(const tr of PROJ.tracks){ if(!trackAudible(tr)) continue;
         if(tr.kind==='audio'){ for(let k=Math.max(0,Math.ceil(b0/L-1e-9)); k*L<b1; k++){ if(tr.cyc!=null && k<=tr.cyc) continue; if(k*L>=b0) scheduleAudio(tr,TR.t0+k*L*s,L); } continue; }
-        for(const e of tr.events){
+        wheelTick(tr,b0,b1,B=>TR.t0+B*s);
+        for(const e of tr.events){ if(e.w||drumMuted(tr,e.n)) continue;
           for(let k=Math.ceil((b0-e.b)/L-1e-9); k*L+e.b<b1; k++){ if(k<0 || (e.cyc!=null && k<=e.cyc)) continue; const B=k*L+e.b; if(B<b0) continue; scheduleEvent(tr,e,TR.t0+B*s,e.d*s); }
         }
       }
@@ -298,7 +299,7 @@ function buildMidi(tracks,bpm,L,title){
   let nextCh=0; const takeCh=()=>{ if(nextCh===9) nextCh++; return (nextCh++)%16; };
   tracks.filter(t=>t.kind==='notes').forEach(tr=>{ const I=INST.get(tr.inst)||{}, drum=!!I.percussive&&!I.custom, ch=drum?9:takeCh();
     const ev=[{t:0,o:0,d:[0xFF,0x03,...vlq(strBytes(tr.name).length),...strBytes(tr.name)]}]; if(!drum) ev.push({t:0,o:1,d:[0xC0|ch,(I.gm||0)&127]});
-    tr.events.forEach(e=>{ const t0=Math.round(e.b*PPQ), t1=Math.min(L*PPQ,t0+Math.max(10,Math.round(e.d*PPQ))), n=clamp(Math.round(e.n),0,127), v=clamp(Math.round(e.v*127),1,127); ev.push({t:t0,o:3,d:[0x90|ch,n,v]},{t:t1,o:2,d:[0x80|ch,n,0]}); });
+    tr.events.forEach(e=>{ if(drumMuted(tr,e.n)) return; const t0=Math.round(e.b*PPQ), t1=Math.min(L*PPQ,t0+Math.max(10,Math.round(e.d*PPQ))), n=clamp(Math.round(e.n),0,127), v=clamp(Math.round(e.v*127),1,127); ev.push({t:t0,o:3,d:[0x90|ch,n,v]},{t:t1,o:2,d:[0x80|ch,n,0]}); });
     ev.push({t:L*PPQ,o:4,d:[0xFF,0x01,1,0x20]}); out.push(midiTrack(ev)); });
   const head=[0x4D,0x54,0x68,0x64,0,0,0,6,0,1,(out.length>>8)&255,out.length&255,(PPQ>>8)&255,PPQ&255];
   return new Uint8Array([...head,...out.flat()]);
@@ -321,13 +322,13 @@ async function renderGraph(oc,bpm,all){
 async function renderAudio(tracks,bpm,L,opts={}){
   const sr=44100, s=60/bpm, len=L*s, OAC=window.OfflineAudioContext||window.webkitOfflineAudioContext, oc=new OAC(2,Math.ceil(sr*len*2),sr);
   const all=opts.context||tracks, {bus,sends,strips,ducks}=await renderGraph(oc,bpm,all);
-  const kicks=[]; all.forEach(tr=>{ if(tr.kind==='notes') tr.events.forEach(e=>{ if(isKick(tr,e.n)) kicks.push(e.b); }); });
+  const kicks=[]; all.forEach(tr=>{ if(tr.kind==='notes') tr.events.forEach(e=>{ if(isKick(tr,e.n)&&!drumMuted(tr,e.n)) kicks.push(e.b); }); });
   for(let cyc=0;cyc<2;cyc++) kicks.forEach(b=>{ const t=(cyc*L+b)*s; if(t<2*len&&ducks.length) duckAt(oc,ducks,t,bpm); });
   for(const tr of tracks){ const st=strips.get(tr.id)||makeStrip(oc,bus,sends);
-    if(tr.kind==='audio'){ const buf=AUD.get(tr.id); if(!buf) continue; const st0=(tr.start||0)*s, off=Math.min(tr.trim||0,buf.duration), dur=Math.min(buf.duration-off,len-st0); if(dur<=0.01) continue;
-      for(let cyc=0;cyc<2;cyc++){ const src=oc.createBufferSource(); src.buffer=buf; src.connect(st.inp); src.start(cyc*len+st0,off,dur); } continue; }
+    if(tr.kind==='audio'){ const buf=AUD.get(tr.id); if(!buf) continue; const st0=(tr.start||0)*s, off=Math.min(tr.trim||0,buf.duration), reps=opts.reps||1, len1=len/reps, dur=Math.min(buf.duration-off,len1-st0); if(dur<=0.01) continue;
+      for(let cyc=0;cyc<2*reps;cyc++){ const src=oc.createBufferSource(); src.buffer=buf; src.connect(st.inp); src.start(cyc*len1+st0,off,dur); } continue; }
     const I=INST.get(tr.inst); if(!I) continue; if(I.set) await loadSet(I.set,loadOpts(I.set)).catch(()=>{});
-    for(let cyc=0;cyc<2;cyc++) for(const e of tr.events){ const t=(cyc*L+e.b)*s; if(t>=2*len) continue; const v=I.play(oc,st.inp,e.n,e.v,t); if(v && !v.oneShot) v.release(t+e.d*s); } }
+    for(let cyc=0;cyc<2;cyc++) for(const e of tr.events){ const t=(cyc*L+e.b)*s; if(t>=2*len||drumMuted(tr,e.n)) continue; const v=I.play(oc,st.inp,e.n,e.v,t); if(v && !v.oneShot) v.release(t+e.d*s); } }
   await morphFlush(oc,bpm); const buf=await oc.startRendering(), a=Math.round(len*sr), n=Math.round(len*sr);
   return [buf.getChannelData(0).slice(a,a+n),buf.getChannelData(1).slice(a,a+n)];
 }
@@ -455,7 +456,7 @@ async function makeMp3(tracks,loopsOrSeconds,onProgress){
   if(typeof lamejs==='undefined'||!lamejs.Mp3Encoder) throw new Error('the MP3 encoder didn’t load');
   const bpm=CTRL.bpm, L=PROJ.bars*4, loopSec=L*60/bpm, sr=44100;
   const want=+loopsOrSeconds||60, loops=want>=30?Math.max(1,Math.min(64,Math.round(want/loopSec))):Math.max(1,Math.min(64,want));
-  const [l,r]=await renderAudio(tracks,bpm,L), n=l.length, total=n*loops;
+  const K=wheelReps(tracks,L,loops,loopSec), [l,r]=await renderAudio(K>1?tracks.map(t=>wheelSpread(t,L,K)):tracks,bpm,L*K,{reps:K}), n=l.length, total=Math.round(n/K*loops);
   let pk=0; for(let i=0;i<n;i++){ const a=Math.abs(l[i]), b=Math.abs(r[i]); if(a>pk) pk=a; if(b>pk) pk=b; }
   const gain=pk>0.97?0.97/pk:1, fade=Math.min(Math.round(sr*2.5),Math.round(total/3));
   const enc=new lamejs.Mp3Encoder(2,sr,192), out=[], B=1152, L16=new Int16Array(B), R16=new Int16Array(B);
