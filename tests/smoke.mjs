@@ -423,6 +423,28 @@ try {
     await openSongs(); for (let i = 0; i < 2; i++) { document.querySelector(`[data-pdel="${k}"]`).click(); await W(150); } $('#projModal').hidden = true;
     await saveNamed(true); const quiet = await has(); await saveNamed(false); const saved = await has(); return { quiet, saved, hdr: $('#saveState').textContent, flag: store.get('detached', null) }; });
   ok('Save after deleting the open song saves it again', !sd.quiet && sd.saved && /^Saved/.test(sd.hdr) && !sd.flag, JSON.stringify(sd));
+  // UX-32: the same song open in two tabs (one browser): a save never overwrites the other tab's newer save
+  { /* own block: the names below stay local */
+  const q = await b.newPage(); await q.setViewport({ width: 1400, height: 900 }); q.on('pageerror', e => errs.push('tab 2: ' + e.message)); await q.goto(target, { waitUntil: 'load', timeout: 60000 }); await W(2500);
+  const Q = (f, ...a) => q.evaluate(f, ...a), tabParts = () => PROJ.tracks.map(t => t.role).join(','), tabAsked = () => !$('#tabBar').hidden && !!TAB.ask;
+  const stored = k => E(async k => { const r = await IDB.get(k, 'projects'); return r ? r.proj.tracks.map(t => t.role).join(',') : null; }, k);
+  const tk = await E(async () => { await newSong('Smoke two tabs'); runActions([{ type: 'add_drums', style: 'house', seed: 5320 }]); await saveNamed(true); return PROJ.id; });
+  await Q(async k => { ASSIST.voice = false; await loadNamed(k); }, tk); await W(300);
+  await E(() => runActions([{ type: 'add_chords', seed: 5321 }])); await W(2400);
+  const t1 = await Q(`(${tabParts})()+'|'+(${tabAsked})()+'|'+$('#saveState').textContent`);
+  ok('a tab with no edits reloads the other tab\'s save quietly', /^drums,chords\|false\|Saved/.test(t1), t1);
+  await E(() => runActions([{ type: 'add_bass', seed: 5322 }])); await W(250); await Q(() => runActions([{ type: 'add_melody', seed: 5323 }])); await W(2600);
+  const t2 = await Q(async () => ({ bar: !$('#tabBar').hidden && !!TAB.ask, hdr: $('#saveState').textContent, save: await saveNamed(false) })), s2 = await stored(tk);
+  ok('edits in both tabs: the second save is refused and the bar asks (header "Not saved")', t2.bar && t2.hdr === 'Not saved' && t2.save === false && s2 === 'drums,chords,bass', JSON.stringify(t2) + ' stored ' + s2);
+  await q.click('#tabLoad'); await W(700); const t3 = await Q(`(${tabParts})()+'|'+(${tabAsked})()`);
+  ok('"Load it" gives the other tab\'s parts', t3 === 'drums,chords,bass|false' && await stored(tk) === 'drums,chords,bass', t3);
+  await E(() => runActions([{ type: 'mix', track: 'drums', db: -3 }])); await W(250); await Q(() => runActions([{ type: 'add_melody', seed: 5324 }])); await W(2600);
+  const asked = await Q(`(${tabAsked})()`); await q.click('#tabKeep'); await W(1200);
+  const t4 = await Q(async k => { const all = await IDB.all('projects'), o = all.find(r => r.key === k), c = all.find(r => r.name === 'Smoke two tabs (copy)');
+    return { o: o && o.proj.tracks.map(t => t.role).join(','), c: c && c.proj.tracks.map(t => t.role).join(','), here: PROJ.name, bar: !$('#tabBar').hidden }; }, tk);
+  ok('"Keep mine as a copy" leaves both songs intact', asked && t4.o === 'drums,chords,bass' && t4.c === 'drums,chords,bass,melody' && t4.here === 'Smoke two tabs (copy)' && !t4.bar, JSON.stringify(t4));
+  await q.close();
+  }
 } catch (e) { ok('test run', false, e.message); }
 ok('no page errors', !errs.length, errs.slice(0, 3).join(' | '));
 await b.close();
