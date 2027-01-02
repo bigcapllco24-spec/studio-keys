@@ -6138,20 +6138,39 @@ async function detectEngine(){
   try{ const r=await fetch('/api/assistant',{method:'GET',cache:'no-store'}); const j=await r.json(); ASSIST.engine=j&&j.ok?j.engine:null; }catch(e){ ASSIST.engine=null; }
   showEngine();
 }
-function showEngine(){ $('#asEngine').innerHTML=ASSIST.engine?`<span class="led on"></span>AI: ${ASSIST.engine==='claude'?'Claude':'Llama 3.3 on Cloudflare'}`:`<span class="led warn"></span>Basic mode (AI works on the live site)`; }
+function showEngine(){ $('#asEngine').innerHTML=ASSIST.engine&&ASSIST.aiDown?`<span class="led warn"></span>Basic mode · ${ASSIST.aiDown==='busy'?'AI busy for a minute':'AI not answering'}`:ASSIST.engine?`<span class="led on"></span>AI: ${ASSIST.engine==='claude'?'Claude':'Llama 3.3 on Cloudflare'}`:`<span class="led warn"></span>Basic mode (AI works on the live site)`; }
+/* AI-18: one time limit for the whole answer, body included (a stalled download used to hang "Working on it…" for good).
+   Throws with e.down = 'busy' (429) or 'down' (anything else); an answer that arrives after the limit is never used. */
+const AI_WAIT=15000;
+async function askAI(text){
+  const ctl=new AbortController(); let to;
+  const late=new Promise((_,no)=>{ to=setTimeout(()=>{ ctl.abort(); const e=new Error('AI answer took over '+AI_WAIT/1000+' s'); e.down='down'; no(e); },AI_WAIT); });
+  const ask=(async()=>{
+    const r=await fetch('/api/assistant',{method:'POST',headers:{'content-type':'application/json'},signal:ctl.signal,body:JSON.stringify({text,state:projectState(),history:ASSIST.history.slice(-8),instruments:ORDER.map(id=>{ const I=INST.get(id); return `${id}: ${I.name} (${I.cat})`; })})});
+    let j=null; try{ j=await r.json(); }catch(e){ if(r.ok) throw e; }
+    if(!r.ok||!j||j.error){ const e=new Error((j&&j.error)||('HTTP '+r.status)); e.down=r.status===429?'busy':'down'; throw e; }
+    return j; })();
+  ask.catch(()=>{}); /* a late failure after the limit is already handled */
+  try{ return await Promise.race([ask,late]); } catch(e){ if(!e.down) e.down='down'; throw e; } finally{ clearTimeout(to); }
+}
 async function handleRequest(text){
   text=String(text||'').trim(); if(!text) return; ensureAudio();
   addBubble('me',text); ASSIST.history.push({role:'user',content:text}); LAST_TEXT.text=text;
   ASSIST.busy=true; setOrb('thinking','Working on it…');
-  let reply='', done=[];
+  let reply='', done=[], down=null;
   if(ASSIST.engine){
     try{
-      const ctl=new AbortController(); const to=setTimeout(()=>ctl.abort(),25000);
-      const r=await fetch('/api/assistant',{method:'POST',headers:{'content-type':'application/json'},signal:ctl.signal,body:JSON.stringify({text,state:projectState(),history:ASSIST.history.slice(-8),instruments:ORDER.map(id=>{ const I=INST.get(id); return `${id}: ${I.name} (${I.cat})`; })})});
-      clearTimeout(to); const j=await r.json(); if(!r.ok||j.error) throw new Error(j.error||('HTTP '+r.status));
-      done=runActions(j.actions||[]); reply=j.reply||'';
-    }catch(e){ console.warn('assistant AI failed, using offline brain',e); const L=localBrain(text); done=runActions(L.actions); reply=brainReply(L,done); }
+      const j=await askAI(text), acts=j.actions||[];
+      /* an empty answer is a failure only when Basic mode can do something with the request (AI-18) */
+      if(!acts.length&&!j.reply&&localBrain(text).actions.length){ const e=new Error('empty AI answer'); e.down='down'; throw e; }
+      done=runActions(acts); reply=j.reply||'';
+      if(ASSIST.aiDown){ ASSIST.aiDown=null; showEngine(); }
+    }catch(e){ console.warn('assistant AI failed, using offline brain',e); down=e.down||'down'; const L=localBrain(text); done=runActions(L.actions); reply=brainReply(L,done); }
   } else { const L=localBrain(text); done=runActions(L.actions); reply=brainReply(L,done); }
+  /* AI-18: say once that the AI failed and Basic answered; the header keeps showing Basic until the AI answers again */
+  let heads='';
+  if(down){ if(!ASSIST.aiDown) heads=down==='busy'?'Too many requests to the AI for a minute, so I used Basic mode.':'The AI isn’t answering right now, so I used Basic mode.';
+    ASSIST.aiDown=down; showEngine(); }
   /* the AI sometimes offers a riser or a filter sweep as the next step; the studio has neither yet (D3), so offer what it has */
   if(reply&&!/\b(riser|sweep|uplifter)\b/i.test(text)) reply=reply.replace(/[^.!?]*\b(risers?|uplifters?|(?:filter |noise )?sweeps?)\b[^.!?]*\?/gi,()=>!songArranged()?'':/\broll/i.test(text)?' Want the second drop to be different?':' Want a snare roll into the drop?').replace(/\s+/g,' ').trim();
   /* nothing changed (it was already like that): say so, or say why (an executor note), and keep the AI's question if it asked one (QA fix 2) */
@@ -6162,10 +6181,10 @@ async function handleRequest(text){
   if(reply&&notes.length) reply=reply.replace(/\s*$/,'')+' '+notes.join(' ');
   else if(!reply&&!done.length&&notes.length) reply=notes.join(' ');
   /* while a sung take is about to start, no next-step hint: the part doesn't exist yet, and the hint would suggest singing it again */
-  if(!reply) reply=done.length?('Done: '+done.join(', ')+'.'+(notes.length?' '+notes.join(' '):'')+(BATCH.take||notes.some(n=>/\bSay “/.test(n))?'':' '+nextStep())).trim():`I couldn’t turn that into a change. Try “add a trap beat at 140”, “hi-hats on 16ths”, “add an 808 bassline”, “piano chords”, “record a melody”, or just hum.`;
+  if(!reply) reply=done.length?('Done: '+done.join(', ')+'.'+(notes.length?' '+notes.join(' '):'')+(BATCH.take||notes.some(n=>/\bSay “/.test(n))?'':' '+nextStep())).trim():`${down?'Basic mode couldn’t':'I couldn’t'} turn that into a change. Try “add a trap beat at 140”, “hi-hats on 16ths”, “add an 808 bassline”, “piano chords”, “record a melody”, or just hum.`;
   ASSIST.history.push({role:'assistant',content:reply}); ASSIST.busy=false; LAST_TEXT.text='';
-  const map=BATCH.song?songMapHTML(BATCH.song.changed):'';
-  if(BATCH.take){ ASSIST.say(reply,{chips:done,speak:false,map}); if(ASSIST.voice) speak('Sing after the count-in.'); } else ASSIST.say(reply,{chips:done,map}); if(!ASSIST.voice) setOrb(ASSIST.listening?'listening':'idle',idleText());
+  const map=BATCH.song?songMapHTML(BATCH.song.changed):'', said=heads?heads+' '+reply:reply;
+  if(BATCH.take){ ASSIST.say(said,{chips:done,speak:false,map}); if(ASSIST.voice) speak((heads?heads+' ':'')+'Sing after the count-in.'); } else ASSIST.say(said,{chips:done,map}); if(!ASSIST.voice) setOrb(ASSIST.listening?'listening':'idle',idleText());
   if(BATCH.take){ const part=BATCH.take; LAST_TAKE.part=part; afterSpeak(()=>TAKE.start(part)); }
 }
 /* the offline reply: a two-part sentence's reply is built after its actions ran, so it can say what each half did or skipped */
