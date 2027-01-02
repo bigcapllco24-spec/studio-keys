@@ -6141,10 +6141,10 @@ async function detectEngine(){
 function showEngine(){ $('#asEngine').innerHTML=ASSIST.engine&&ASSIST.aiDown?`<span class="led warn"></span>Basic mode · ${ASSIST.aiDown==='busy'?'AI busy for a minute':'AI not answering'}`:ASSIST.engine?`<span class="led on"></span>AI: ${ASSIST.engine==='claude'?'Claude':'Llama 3.3 on Cloudflare'}`:`<span class="led warn"></span>Basic mode (AI works on the live site)`; }
 /* AI-18: one time limit for the whole answer, body included (a stalled download used to hang "Working on it…" for good).
    Throws with e.down = 'busy' (429) or 'down' (anything else); an answer that arrives after the limit is never used. */
-const AI_WAIT=15000;
+ASSIST.aiWait=15000; /* ms; the smoke test shortens it */
 async function askAI(text){
-  const ctl=new AbortController(); let to;
-  const late=new Promise((_,no)=>{ to=setTimeout(()=>{ ctl.abort(); const e=new Error('AI answer took over '+AI_WAIT/1000+' s'); e.down='down'; no(e); },AI_WAIT); });
+  const ctl=new AbortController(), wait=ASSIST.aiWait||15000; let to;
+  const late=new Promise((_,no)=>{ to=setTimeout(()=>{ ctl.abort(); const e=new Error('AI answer took over '+wait/1000+' s'); e.down='down'; no(e); },wait); });
   const ask=(async()=>{
     const r=await fetch('/api/assistant',{method:'POST',headers:{'content-type':'application/json'},signal:ctl.signal,body:JSON.stringify({text,state:projectState(),history:ASSIST.history.slice(-8),instruments:ORDER.map(id=>{ const I=INST.get(id); return `${id}: ${I.name} (${I.cat})`; })})});
     let j=null; try{ j=await r.json(); }catch(e){ if(r.ok) throw e; }

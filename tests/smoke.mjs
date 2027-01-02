@@ -423,6 +423,18 @@ try {
     await openSongs(); for (let i = 0; i < 2; i++) { document.querySelector(`[data-pdel="${k}"]`).click(); await W(150); } $('#projModal').hidden = true;
     await saveNamed(true); const quiet = await has(); await saveNamed(false); const saved = await has(); return { quiet, saved, hdr: $('#saveState').textContent, flag: store.get('detached', null) }; });
   ok('Save after deleting the open song saves it again', !sd.quiet && sd.saved && /^Saved/.test(sd.hdr) && !sd.flag, JSON.stringify(sd));
+  // AI-18: when the AI fails, Keys says so once and the header shows Basic; a stalled answer ends within the time limit; a good answer restores the AI label
+  const a18 = await E(async () => { const of = window.fetch, eng = ASSIST.engine, wait = ASSIST.aiWait, voice = ASSIST.voice, R = {}, last = () => $('#asChat').lastElementChild.textContent, hdr = () => $('#asEngine').textContent;
+    try { ASSIST.engine = 'llama'; ASSIST.voice = false; ASSIST.aiDown = null; showEngine(); await newSong('Smoke AI-18'); runActions([{ type: 'add_drums', style: 'house', seed: 5300 }]); loopStop();
+      window.fetch = async () => new Response(JSON.stringify({ error: 'AI error 3040: capacity' }), { status: 500, headers: { 'content-type': 'application/json' } });
+      await handleRequest('add chords'); R.line = /AI isn’t answering right now, so I used Basic mode/.test(last()); R.chords = PROJ.tracks.some(t => t.role === 'chords'); R.hdr = /^Basic mode/.test(hdr());
+      await handleRequest('add a bassline'); R.once = !/AI isn’t answering/.test(last());
+      ASSIST.aiWait = 1500; window.fetch = async (u, o) => new Response(new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode('{"actions":')); o.signal.addEventListener('abort', () => { try { c.error(new DOMException('aborted', 'AbortError')); } catch (e) {} }); } }), { status: 200, headers: { 'content-type': 'application/json' } });
+      const t0 = performance.now(); await handleRequest('add a melody'); R.ms = Math.round(performance.now() - t0); R.busy = ASSIST.busy; R.status = $('#asStatus').textContent !== 'Working on it…';
+      window.fetch = async () => new Response(JSON.stringify({ reply: 'Tempo set to 122.', actions: [{ type: 'tempo', bpm: 122 }] }), { status: 200, headers: { 'content-type': 'application/json' } });
+      await handleRequest('tempo 122'); R.back = /^AI:/.test(hdr()) && CTRL.bpm === 122 && ASSIST.aiDown === null;
+    } finally { window.fetch = of; ASSIST.engine = eng; ASSIST.aiWait = wait; ASSIST.voice = voice; ASSIST.aiDown = null; showEngine(); } return R; });
+  ok('AI down: Keys says it used Basic mode once, the header shows Basic, a stalled answer ends within the limit, a good answer brings the AI label back', a18.line && a18.chords && a18.hdr && a18.once && a18.ms < 3000 && !a18.busy && a18.status && a18.back, JSON.stringify(a18));
 } catch (e) { ok('test run', false, e.message); }
 ok('no page errors', !errs.length, errs.slice(0, 3).join(' | '));
 await b.close();
