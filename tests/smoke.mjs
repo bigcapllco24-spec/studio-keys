@@ -443,7 +443,17 @@ try {
   const t4 = await Q(async k => { const all = await IDB.all('projects'), o = all.find(r => r.key === k), c = all.find(r => r.name === 'Smoke two tabs (copy)');
     return { o: o && o.proj.tracks.map(t => t.role).join(','), c: c && c.proj.tracks.map(t => t.role).join(','), here: PROJ.name, bar: !$('#tabBar').hidden }; }, tk);
   ok('"Keep mine as a copy" leaves both songs intact', asked && t4.o === 'drums,chords,bass' && t4.c === 'drums,chords,bass,melody' && t4.here === 'Smoke two tabs (copy)' && !t4.bar, JSON.stringify(t4));
-  await q.close();
+  // UX-32 fix 1: the asked tab is closed and the other tab edits afterwards: the asked tab's version is still kept, as a numbered copy
+  await Q(async k => { await loadNamed(k); }, tk); await W(300);
+  await E(() => runActions([{ type: 'mix', track: 'drums', db: -2 }])); await W(250); await Q(() => runActions([{ type: 'add_melody', seed: 5325 }])); await W(2600);
+  const asked5 = await Q(`(${tabAsked})()`); await q.close(); await W(300);
+  await E(() => runActions([{ type: 'mix', track: 'drums', db: -1 }])); await W(2400);
+  const r = await b.newPage(); r.on('pageerror', e => errs.push('tab 3: ' + e.message)); await r.goto(target, { waitUntil: 'load', timeout: 60000 }); await W(3000);
+  const t5 = await r.evaluate(async k => { const all = await IDB.all('projects'), mine = all.filter(x => /^Smoke two tabs/.test(x.name)), c2 = all.find(x => x.name === 'Smoke two tabs (copy 2)'), o = all.find(x => x.key === k);
+    return { c2: c2 && c2.proj.tracks.map(t => t.role).join(','), o: o && o.proj.tracks.map(t => t.role).join(','), names: mine.map(x => x.name).sort(), uniq: new Set(mine.map(x => x.name)).size === mine.length }; }, tk);
+  ok('closing the asked tab keeps its version as a copy, even when the other tab edits after', asked5 && t5.c2 === 'drums,chords,bass,melody' && t5.o === 'drums,chords,bass', JSON.stringify(t5));
+  ok('copies kept from different tabs are numbered ("(copy)", "(copy 2)"), never two songs with one name', t5.uniq && t5.names.join('|') === 'Smoke two tabs|Smoke two tabs (copy 2)|Smoke two tabs (copy)', t5.names.join('|'));
+  await r.close();
   }
 } catch (e) { ok('test run', false, e.message); }
 ok('no page errors', !errs.length, errs.slice(0, 3).join(' | '));
