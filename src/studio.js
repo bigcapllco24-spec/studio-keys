@@ -13,9 +13,9 @@ let projSaveT=0, DETACH=null; /* DETACH: the open song was deleted from the list
 function serialize(p){ return JSON.parse(JSON.stringify(p)); }
 /* an idle transport follows the song: tracks make it ready to play, no tracks make it empty again (UX-2) */
 function syncLoopState(){ if(LOOP.state==='empty'&&PROJ.tracks.length) LOOP.state='stopped'; else if(LOOP.state==='stopped'&&!PROJ.tracks.length) LOOP.state='empty'; }
-function saveProject(){ syncLoopState(); if(typeof detachCheck==='function') detachCheck(); clearTimeout(projSaveT); projSaveT=setTimeout(()=>{ projSaveT=0; store.set('project',serialize(PROJ)); },250); if(typeof autoSaveNamed==='function'){ $('#saveState').textContent='Saving…'; autoSaveNamed(); } }
+function saveProject(){ syncLoopState(); if(typeof detachCheck==='function') detachCheck(); clearTimeout(projSaveT); projSaveT=setTimeout(()=>{ projSaveT=0; storeProj(); },250); /* storeProj (daw.js) also keeps which saved version it started from (UX-32) */ if(typeof autoSaveNamed==='function'){ $('#saveState').textContent='Saving…'; autoSaveNamed(); } }
 /* closing or reloading the page inside that quarter second still keeps the last change (a late rename came back as the old name) */
-addEventListener('pagehide',()=>{ if(projSaveT){ clearTimeout(projSaveT); projSaveT=0; store.set('project',serialize(PROJ)); } });
+addEventListener('pagehide',()=>{ if(projSaveT){ clearTimeout(projSaveT); projSaveT=0; storeProj(); } });
 const roleOfInst=inst=>{ const I=INST.get(inst)||{}; return I.drums?'drums':I.cat==='Bass'?'bass':'free'; };
 function makeTrack(o){
   const role=o.role||'free', mix=ROLE_MIX[role]||ROLE_MIX.free, I=INST.get(o.inst);
