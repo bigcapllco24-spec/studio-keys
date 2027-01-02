@@ -4672,61 +4672,88 @@ function renderMixerView(){
 /* ----- song manager ----- */
 let projAutoT=0;
 /* TAB (UX-32): this tab's id, the song revision it last loaded or saved (seen), its edit count, and an open "changed in another tab" question (ask) */
-const TAB={id:Math.random().toString(36).slice(2,10),seen:new Map(),edits:0,saved:0,ask:null,heard:[],bc:null};
+const TAB={id:Math.random().toString(36).slice(2,10),seen:new Map(),edits:0,saved:0,ask:null,heard:[],bc:null,copyOf:null};
 function autoSaveNamed(){ TAB.edits++; clearTimeout(projAutoT); if(TAB.ask){ $('#saveState').textContent='Not saved'; return; } /* never autosave over a newer version from another tab */ projAutoT=setTimeout(()=>saveNamed(true),1500); }
 async function refreshProjList(){}
 /* owner, 13 Nov: the app opens on a new empty song. The last song is put into the songs list first, so nothing is lost;
-   if this browser can't keep the list, the last song opens as before */
-async function keepLastSong(){ const L=LAST_PROJ, cur=PROJ, gone=store.get('detached',null), base=store.get('projectBase',null); if(gone) store.set('detached',null);
+   if this browser can't keep the list, the last song opens as before.
+   UX-32 fix 1: every tab keeps its own copy of its song (localStorage 'project:<tab id>'), so another tab's edits never overwrite it.
+   On load, the copies of every tab that is closed now go into the songs list (never over a newer save: then as "‹name› (copy)"), then are cleared */
+async function keepLastSong(){ const cur=PROJ, gone=store.get('detached',null); if(gone) store.set('detached',null);
   { const k=PROJ.id; IDB.get(k,'projects').then(r=>{ if(r&&PROJ.id===k&&!TAB.seen.has(k)) tabOpened(k,r); }).catch(()=>{}); } /* an empty last song reopened as is (UX-32) */
-  if(!L||L===PROJ||!(L.tracks||[]).length||gone===L.id){ storeProj(); return; } /* a song deleted while open stays deleted */
-  try{ const known=base&&base.id===L.id&&base.rev!=null; /* which saved version these edits started from (UX-32) */
-    if(known&&await tabAlive(base.tab)){ if(PROJ===cur) storeProj(); return; } /* the tab that made them is still open and saves them itself */
-    const proj=Object.assign(serialize(L),{bpm:CTRL.bpm}); migrateSong(proj); const bars=proj.sections.reduce((a,s)=>a+s.bars,0), arranged=!(proj.sections.length===1&&proj.sections[0].auto);
-    const mk=(key,name)=>({key,name,bpm:CTRL.bpm,bars:L.bars,song:arranged?`${bars} bars · ${fmtMS(bars*240/CTRL.bpm)}`:null,tracks:L.tracks.length,savedAt:Date.now(),proj:Object.assign({},proj,{id:key,name})});
-    const out=await tabSwap(L.id,ex=>{ const same=ex&&ex.proj&&ex.name===L.name&&JSON.stringify(ex.proj.tracks)===JSON.stringify(proj.tracks)&&JSON.stringify(ex.proj.sections||null)===JSON.stringify(proj.sections);
-      if(same) return 'same'; if(known&&(!ex||(ex.rev||0)!==base.rev)) return ex?'changed':'gone'; /* saved or deleted in another tab since: never write over it */
-      return tabStamp(mk(L.id,L.name),ex?ex.rev||0:0); });
-    let name=L.name, key=L.id;
-    if(out==='changed'||out==='gone'){ key=newSongId(); if(out==='changed') name=L.name+' (copy)'; await IDB.put(key,tabStamp(mk(key,name),0),'projects'); } /* kept next to it as its own song */
-    if(out!=='same') tabSend({t:'saved',key,rev:out==='changed'||out==='gone'?1:out.rev});
-    if(PROJ!==cur) return; /* the user already opened another song */
-    storeProj(); $('#saveState').textContent='New song';
-    toast(out==='changed'?`New song. Your last changes to “${L.name}” were made while another tab changed it too, so they’re kept as “${name}”: open it from Open song…`
-      :out==='gone'?`New song. “${L.name}” was deleted in another tab; your last changes to it are kept as a new song in Open song…`:`New song. “${L.name}” is saved: open it again from Open song…`); }
-  catch(e){ if(PROJ!==cur) return; PROJ=migrateSong(L); songViewLoad(); SONG.ver++; LOOP.state='stopped'; loadAudioFor(PROJ).then(()=>drawRolls()); preloadTracks(); renderTracks(); uiLoop();
-    if(typeof undoReset==='function') undoReset(); }
-}
+  const done=[]; let fail=null;
+  const run=async()=>{ const ids=[]; for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i); if(k&&k.startsWith('studiokeys.project:')) ids.push(k.slice(19)); }
+    const cands=[]; for(const id of ids){ if(id===TAB.id||await tabAlive(id)) continue; const s=store.get('project:'+id,null); cands.push({slot:id,p:s&&s.p,b:s&&s.b}); }
+    const base=store.get('projectBase',null); /* the shared 'project' key: only songs written before the per-tab copies existed */
+    if(LAST_PROJ&&(!base||base.dirty===undefined)&&!(base&&ids.includes(base.tab))) cands.push({p:LAST_PROJ,b:base,legacy:true});
+    for(const c of cands){ try{ const r=await tabRecover(c,gone); if(r) done.push(r); if(c.slot) localStorage.removeItem('studiokeys.project:'+c.slot); }
+      catch(e){ if(!fail) fail=c; } } };
+  try{ if(navigator.locks&&navigator.locks.request) await navigator.locks.request('sk-recover',run); else await run(); }catch(e){}
+  if(PROJ!==cur) return; /* the user already opened another song */
+  if(fail&&fail.p&&(fail.p.tracks||[]).length){ const L=fail.legacy?fail.p:dropTakeVoices(Object.assign(newProject(),fail.p)); PROJ=migrateSong(L); songViewLoad(); SONG.ver++; LOOP.state='stopped'; loadAudioFor(PROJ).then(()=>drawRolls()); preloadTracks(); renderTracks(); uiLoop();
+    if(typeof undoReset==='function') undoReset(); storeProj(); return; }
+  storeProj(); if(!done.length) return; $('#saveState').textContent='New song';
+  const kept=done.filter(r=>r.out==='changed'||r.out==='gone'||r.out==='new'||r.out==='written');
+  if(done.length>1&&kept.length>1){ toast(`New song. Changes from tabs that were closed are kept: ${kept.map(r=>'“'+r.name+'”').join(', ')}. Open them from Open song…`); return; }
+  const r=kept[0]||done.sort((a,b)=>b.at-a.at)[0];
+  toast(r.out==='changed'||r.out==='new'?`New song. Your last changes to “${r.was}” were made while another tab changed it too, so they’re kept as “${r.name}”: open it from Open song…`
+    :r.out==='gone'?`New song. “${r.was}” was deleted in another tab; your last changes to it are kept as a new song in Open song…`:`New song. “${r.name}” is saved: open it again from Open song…`); }
+/* one tab's kept copy into the songs list: null when there's nothing in it, else {out: clean|same|written|changed|gone|new, name, was, at} */
+async function tabRecover(c,gone){ const b=c.b&&typeof c.b==='object'?c.b:null; if(!c.p||typeof c.p!=='object') return null;
+  const L=c.legacy?c.p:dropTakeVoices(Object.assign(newProject(),c.p)); if(L===PROJ||!(L.tracks||[]).length||gone===L.id) return null; /* a song deleted while open stays deleted */
+  const at=(b&&b.at)||0; if(b&&b.dirty===false) return {out:'clean',name:L.name,was:L.name,at}; /* everything in it was saved */
+  const known=!!b&&b.id===L.id&&b.rev!=null; /* which saved version these edits started from */
+  if(c.legacy&&known&&await tabAlive(b.tab)) return null; /* the tab that made them is still open and saves them itself */
+  const bpm=(!c.legacy&&L.bpm)||CTRL.bpm, proj=Object.assign(serialize(L),{bpm}); migrateSong(proj); const bars=proj.sections.reduce((a,s)=>a+s.bars,0), arranged=!(proj.sections.length===1&&proj.sections[0].auto);
+  const mk=(key,name)=>({key,name,bpm,bars:L.bars,song:arranged?`${bars} bars · ${fmtMS(bars*240/bpm)}`:null,tracks:L.tracks.length,savedAt:Date.now(),proj:Object.assign({},proj,{id:key,name})});
+  const out=await tabSwap(L.id,ex=>{ const same=ex&&ex.proj&&ex.name===L.name&&JSON.stringify(ex.proj.tracks)===JSON.stringify(proj.tracks)&&JSON.stringify(ex.proj.sections||null)===JSON.stringify(proj.sections);
+    if(same) return 'same';
+    if(ex&&b&&b.tab&&ex.tab===b.tab&&(ex.rev||0)>(b.rev==null?0:b.rev)) return 'same'; /* that tab saved it itself after writing this copy */
+    if(known&&(!ex||(ex.rev||0)!==b.rev)) return ex?'changed':'gone'; /* saved or deleted in another tab since: never write over it */
+    if(!ex&&b&&b.copyOf) return 'new'; /* a "Keep mine as a copy" the tab couldn't finish */
+    return tabStamp(mk(L.id,L.name),ex?ex.rev||0:0); });
+  let name=L.name, key=L.id, res=typeof out==='object'?'written':out;
+  if(out==='changed'||out==='new'){ if(out==='changed') key=newSongId(); name=await tabCopyPut(tabStamp(mk(key,name),0),out==='new'?b.copyOf:L.name); } /* kept next to it as its own song */
+  else if(out==='gone'){ key=newSongId(); await IDB.put(key,tabStamp(mk(key,name),0),'projects'); }
+  if(out!=='same') tabSend({t:'saved',key,rev:typeof out==='object'?out.rev:1});
+  return {out:res,name,was:out==='new'?b.copyOf:L.name,at}; }
 /* deleting the song you're in (QA, 16 Nov: it came back with the next autosave): it stays open but isn't saved again
    until you change something; DETACH (declared in studio.js) remembers it, also across a reload (store 'detached') */
 const detachedNow=()=>!!DETACH&&PROJ.id===DETACH.id&&snapState()===DETACH.snap;
 function detachCheck(){ if(DETACH&&!detachedNow()){ DETACH=null; store.set('detached',null); } }
 /* returns true when the song was written; SAVE_FAIL keeps the last error so the assistant never says "Saved" when this browser can't save */
 let SAVE_FAIL='';
+const songRec=key=>({key,name:PROJ.name,bpm:CTRL.bpm,bars:PROJ.bars,song:songArranged()?songLenText():null,tracks:PROJ.tracks.length,savedAt:Date.now(),proj:Object.assign(serialize(PROJ),{bpm:CTRL.bpm})});
 async function saveNamed(quiet){
   if(detachedNow()){ if(quiet){ $('#saveState').textContent='Not saved'; return false; }
     DETACH=null; store.set('detached',null); } /* Save after deleting the open song puts it back (QA, 16 Nov); quiet saves keep skipping */
   /* the record is taken now, before any wait, so it can't pick up a song opened or copied meanwhile */
-  const key=PROJ.id, rec={key,name:PROJ.name,bpm:CTRL.bpm,bars:PROJ.bars,song:songArranged()?songLenText():null,tracks:PROJ.tracks.length,savedAt:Date.now(),proj:Object.assign(serialize(PROJ),{bpm:CTRL.bpm})};
+  const key=PROJ.id, rec=songRec(key);
   if(quiet&&!rec.tracks){ let ex=null; try{ ex=await IDB.get(key,'projects'); }catch(e){} if(!ex) return false; } /* an untouched new song doesn't go into the list */
   try{ if(!await tabPut(key,rec,quiet)) return false; /* refused: another tab saved or deleted this song meanwhile (UX-32) */ SAVE_FAIL=''; if(PROJ.id!==key) return true;
     $('#saveState').textContent='Saved '+new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}); if(!quiet) toast(`Saved “${rec.name}”`); return true; }
   catch(e){ SAVE_FAIL=(e&&e.message)||'storage is blocked'; if(PROJ.id===key) $('#saveState').textContent='Not saved'; if(!quiet) toast('Couldn’t save in this browser: '+SAVE_FAIL); return false; }
 }
 async function loadAudioFor(p){ for(const t of p.tracks){ if(t.kind==='audio' && !AUD.has(t.id)){ try{ const r=await IDB.get('aud:'+t.id,'audio'); if(r) AUD.set(t.id,makeBuf(r.data,r.sr)); }catch(e){} } } }
-async function loadNamed(key){ if(tabBusy()) return; clearTimeout(projAutoT); await saveNamed(true); /* keep the last edits of the song you leave */ let r=null; try{ r=await IDB.get(key,'projects'); }catch(e){} if(!r) return; loopStop(); PREVIEW=null; closeEditor(); PROJ=migrateSong(dropTakeVoices(Object.assign(newProject(),r.proj))); songViewLoad(); SONG.ver++; if(r.proj.bpm) setTempo(r.proj.bpm); await loadAudioFor(PROJ); preloadTracks(); LOOP.state=PROJ.tracks.length?'stopped':'empty'; store.set('project',serialize(PROJ)); renderTracks(); uiLoop();
-  tabOpened(key,r); if(typeof undoReset==='function') undoReset(); $('#saveState').textContent=savedLabel(r.savedAt); toast(`Opened “${PROJ.name}”`); }
+async function loadNamed(key){ if(tabBusy()) return; clearTimeout(projAutoT); await saveNamed(true); /* keep the last edits of the song you leave */ let r=null; try{ r=await IDB.get(key,'projects'); }catch(e){} if(!r) return; loopStop(); PREVIEW=null; closeEditor(); PROJ=migrateSong(dropTakeVoices(Object.assign(newProject(),r.proj))); songViewLoad(); SONG.ver++; if(r.proj.bpm) setTempo(r.proj.bpm); await loadAudioFor(PROJ); preloadTracks(); LOOP.state=PROJ.tracks.length?'stopped':'empty'; renderTracks(); uiLoop();
+  tabOpened(key,r); storeProj(); tabNoteOff(); if(typeof undoReset==='function') undoReset(); $('#saveState').textContent=savedLabel(r.savedAt); toast(`Opened “${PROJ.name}”`); }
 /* "Saved 2:41 PM" today, "Saved 12 Nov" before */
 function savedLabel(at){ if(!at) return ''; const d=new Date(at), today=new Date().toDateString()===d.toDateString();
   return 'Saved '+(today?d.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}):d.toLocaleDateString([], {day:'numeric',month:'short'})); }
-async function newSong(name){ if(tabBusy()) return; await saveNamed(true); loopStop(); PREVIEW=null; closeEditor(); PROJ=newProject(); if(name) PROJ.name=String(name).slice(0,60); songViewLoad(); SONG.ver++; LOOP.state='empty'; store.set('project',serialize(PROJ)); renderTracks(); uiLoop(); if(typeof undoReset==='function') undoReset(); $('#saveState').textContent='New song'; }
+async function newSong(name){ if(tabBusy()) return; await saveNamed(true); loopStop(); PREVIEW=null; closeEditor(); PROJ=newProject(); if(name) PROJ.name=String(name).slice(0,60); songViewLoad(); SONG.ver++; LOOP.state='empty'; TAB.saved=TAB.edits; storeProj(); tabNoteOff(); renderTracks(); uiLoop(); if(typeof undoReset==='function') undoReset(); $('#saveState').textContent='New song'; }
 /* the copy starts its own undo history: Undo in the copy never reaches back into the original (QA, 16 Nov) */
 async function saveCopy(){ clearTimeout(projAutoT); await saveNamed(true); const v=Object.assign({},SONG.view); PROJ=Object.assign(serialize(PROJ),{id:'p'+Date.now().toString(36),name:PROJ.name+' (copy)'}); SONG.view=v; songViewSave(); SONG.ver++;
-  store.set('project',serialize(PROJ)); if(typeof undoReset==='function') undoReset(); renderTracks(); await saveNamed(); }
+  storeProj(); tabNoteOff(); if(typeof undoReset==='function') undoReset(); renderTracks(); await saveNamed(); }
 function preloadTracks(){ PROJ.tracks.forEach(t=>{ const I=INST.get(t.inst); if(I&&I.set) loadSet(I.set,loadOpts(I.set)).catch(()=>{}); }); }
 async function openSongs(){
-  const m=$('#projModal'); m.hidden=false; let list=[]; try{ list=await IDB.all('projects'); }catch(e){} list.sort((a,b)=>b.savedAt-a.savedAt);
-  $('#projItems').innerHTML=list.length?list.map(p=>`<div class="pitem${p.key===PROJ.id?' cur':''}"><div><b>${esc(p.name)}</b><span>${p.bpm} BPM · ${p.song?esc(p.song):(p.bars||4)+' bars'} · ${p.tracks??(p.proj.tracks||[]).length} tracks · ${new Date(p.savedAt).toLocaleString([], {dateStyle:'medium',timeStyle:'short'})}</span></div><div class="row"><button class="btn small primary" type="button" data-open="${esc(p.key)}">${p.key===PROJ.id?'Open (current)':'Open'}</button><button class="btn small ghost" type="button" data-pdel="${esc(p.key)}">Delete</button></div></div>`).join(''):'<div class="custom-empty">No saved songs yet. Your current song saves automatically as you work.</div>';
+  const m=$('#projModal'), was=!m.hidden; m.hidden=false; let list=[]; try{ list=await IDB.all('projects'); }catch(e){} list.sort((a,b)=>b.savedAt-a.savedAt);
+  /* a refresh while the list is open (another tab saved) keeps a half-armed "Confirm delete" and the focus (UX-32 fix 1) */
+  const box=$('#projItems'), armed=was&&box.querySelector('[data-pdel][data-armed]'), ak=armed?armed.dataset.pdel:null, fe=document.activeElement,
+    fk=was&&fe&&box.contains(fe)?(fe.dataset.open!=null?['open',fe.dataset.open]:fe.dataset.pdel!=null?['pdel',fe.dataset.pdel]:null):null;
+  box.innerHTML=list.length?list.map(p=>`<div class="pitem${p.key===PROJ.id?' cur':''}"><div><b>${esc(p.name)}</b><span>${p.bpm} BPM · ${p.song?esc(p.song):(p.bars||4)+' bars'} · ${p.tracks??(p.proj.tracks||[]).length} tracks · ${new Date(p.savedAt).toLocaleString([], {dateStyle:'medium',timeStyle:'short'})}</span></div><div class="row"><button class="btn small primary" type="button" data-open="${esc(p.key)}">${p.key===PROJ.id?'Open (current)':'Open'}</button><button class="btn small ghost" type="button" data-pdel="${esc(p.key)}">Delete</button></div></div>`).join(''):'<div class="custom-empty">No saved songs yet. Your current song saves automatically as you work.</div>';
+  const find=(a,k)=>[...box.querySelectorAll('[data-'+a+']')].find(el=>el.dataset[a]===k);
+  if(ak!=null){ const d=find('pdel',ak); if(d){ d.dataset.armed='1'; d.textContent='Confirm delete'; } }
+  if(fk){ const el=find(fk[0],fk[1]); if(el) el.focus(); }
 }
 $('#projModal').addEventListener('click',async e=>{
   if(e.target===$('#projModal')||e.target.closest('#projClose')){ $('#projModal').hidden=true; return; }
@@ -4748,13 +4775,18 @@ document.querySelectorAll('[data-add]').forEach(b=>b.addEventListener('click',()
 const sameSong=(a,b)=>!!a&&!!b&&JSON.stringify([a.name,a.bpm,a.tracks,a.sections||null])===JSON.stringify([b.name,b.bpm,b.tracks,b.sections||null]);
 const tabDirty=()=>TAB.edits!==TAB.saved; /* changes made here since the song was last saved or loaded */
 const tabStamp=(rec,r)=>Object.assign(rec,{rev:r+1,tab:TAB.id});
-const newSongId=()=>'p'+Date.now().toString(36);
+const newSongId=()=>'p'+Date.now().toString(36)+Math.random().toString(36).slice(2,5); /* unique even for two copies made in the same millisecond */
 /* read the stored song and write fn's answer in one readwrite transaction, so two tabs can't both pass the check */
 function tabSwap(key,fn){ return IDB.open().then(db=>new Promise((res,rej)=>{ const t=db.transaction('projects','readwrite'), st=t.objectStore('projects'), g=st.get(key); let out;
   g.onsuccess=()=>{ out=fn(g.result||null); if(out&&typeof out==='object') st.put(out,key); };
   t.oncomplete=()=>res(out); t.onerror=()=>rej(t.error); t.onabort=()=>rej(t.error||new Error('storage write cancelled')); })); }
 /* the song in localStorage 'project' and the revision it was based on, so a later page load never puts stale edits over a newer save */
-function storeProj(){ store.set('project',serialize(PROJ)); store.set('projectBase',{id:PROJ.id,rev:TAB.seen.has(PROJ.id)?TAB.seen.get(PROJ.id):null,tab:TAB.id}); }
+/* fix 1: also into this tab's own slot 'project:<tab id>' ({p: song, b: base}), which no other tab writes; dirty = it holds changes not saved yet.
+   slotOnly: a tab that only follows another tab's save leaves the shared key alone */
+function tabBase(){ const k=PROJ.id; return {id:k,rev:TAB.seen.has(k)?TAB.seen.get(k):null,tab:TAB.id,dirty:tabDirty()||!!TAB.ask,at:Date.now(),copyOf:TAB.copyOf&&TAB.copyOf.id===k?TAB.copyOf.name:null}; }
+function storeProj(slotOnly){ const p=serialize(PROJ), b=tabBase(); store.set('project:'+TAB.id,{p:Object.assign({},p,{bpm:CTRL.bpm}),b}); if(!slotOnly){ store.set('project',p); store.set('projectBase',b); } }
+/* after a save: the slot's base moves to the saved revision (the song in it is already there) */
+function storeBase(key){ const s=store.get('project:'+TAB.id,null), b=tabBase(); if(s&&s.p&&s.p.id===key){ s.b=b; store.set('project:'+TAB.id,s); } if(tabOwnsProj(key)) store.set('projectBase',b); }
 function tabOwnsProj(key){ const b=store.get('projectBase',null); return !!b&&b.tab===TAB.id&&b.id===key; }
 function tabOpened(key,r){ TAB.seen.set(key,(r&&r.rev)||0); TAB.saved=TAB.edits; }
 /* saveNamed's write: false when refused (the bar or a note says why) */
@@ -4766,7 +4798,7 @@ async function tabPut(key,rec,quiet){ const e=TAB.edits;
     return tabStamp(rec,ex.rev||0); });
   if(out==='gone'){ tabGone(key,true); return false; }
   if(out==='changed'){ tabAsk(key); if(!quiet) tabBusy(); return false; }
-  TAB.seen.set(key,rec.rev); TAB.saved=e; if(tabOwnsProj(key)) store.set('projectBase',{id:key,rev:rec.rev,tab:TAB.id});
+  TAB.seen.set(key,rec.rev); TAB.saved=e; if(PROJ.id===key) storeBase(key);
   tabSend({t:'saved',key,rev:rec.rev}); if(TAB.ask&&TAB.ask.key!==PROJ.id) tabClear();
   const b=$('#tabBar'); if(!TAB.ask&&b.dataset.kind==='detached'&&PROJ.id===key) b.hidden=true; /* "saved again only if you change it": now it is */ return true; }
 function tabSend(m){ m=Object.assign({tab:TAB.id,n:Math.random().toString(36).slice(2)},m); try{ if(TAB.bc) TAB.bc.postMessage(m); }catch(e){} store.set('tabMsg',m); }
@@ -4778,7 +4810,7 @@ async function tabHeard(m){ const key=m.key; if(key!==PROJ.id) return;
   if(m.t!=='saved'||TAB.seen.get(key)===m.rev) return;
   let r=null; try{ r=await IDB.get(key,'projects'); }catch(e){ return; } if(PROJ.id!==key) return;
   if(!r){ tabGone(key); return; } if(r.tab===TAB.id||(r.rev||0)===TAB.seen.get(key)) return;
-  if(sameSong(r.proj,Object.assign(serialize(PROJ),{bpm:CTRL.bpm}))){ TAB.seen.set(key,r.rev||0); if(tabOwnsProj(key)) storeProj(); return; } /* same song as here: nothing to ask */
+  if(sameSong(r.proj,Object.assign(serialize(PROJ),{bpm:CTRL.bpm}))){ TAB.seen.set(key,r.rev||0); storeProj(!tabOwnsProj(key)); return; } /* same song as here: nothing to ask */
   if(TAB.ask||tabDirty()) tabAsk(key); else tabReload(r); }
 /* coming back to this tab checks too, in case a message was missed (a sleeping tab) */
 async function tabCheck(){ const key=PROJ.id; if(TAB.ask||!TAB.seen.has(key)) return; let r=null; try{ r=await IDB.get(key,'projects'); }catch(e){ return; } if(PROJ.id!==key||!TAB.seen.has(key)) return;
@@ -4788,19 +4820,41 @@ function tabReload(r){ const key=r.key; PROJ=migrateSong(dropTakeVoices(Object.a
   if(ED.tid&&!PROJ.tracks.find(t=>t.id===ED.tid)) closeEditor(); ED.sel=new Set();
   if(!PROJ.tracks.length&&LOOP.state!=='empty'){ loopStop(); LOOP.state='empty'; } else if(PROJ.tracks.length&&LOOP.state==='empty') LOOP.state='stopped';
   loadAudioFor(PROJ).then(()=>drawRolls()); preloadTracks(); refreshTrackGains(); renderTracks(); uiLoop(); if(ED.tid&&!$('#editor').hidden) drawEditor();
-  tabOpened(key,r); if(tabOwnsProj(key)) storeProj(); if(typeof undoReset==='function') undoReset(); SAVE_FAIL=''; const s=$('#saveState'); s.textContent=savedLabel(r.savedAt); s.title=''; }
+  tabOpened(key,r); storeProj(!tabOwnsProj(key)); if(typeof undoReset==='function') undoReset(); SAVE_FAIL=''; const s=$('#saveState'); s.textContent=savedLabel(r.savedAt); s.title=''; }
 /* edits on both sides: ask, and don't autosave until answered */
-function tabAsk(key){ if(PROJ.id!==key) return; clearTimeout(projAutoT); TAB.ask={key,name:PROJ.name}; SAVE_FAIL='this song was changed in another tab';
+function tabAsk(key){ if(PROJ.id!==key) return; clearTimeout(projAutoT); TAB.ask={key,name:TAB.ask&&TAB.ask.key===key?TAB.ask.name:PROJ.name}; /* name: the song as it was when first asked */ SAVE_FAIL='this song was changed in another tab';
   const s=$('#saveState'); s.textContent='Not saved'; s.title='This song was changed in another tab. Choose Load it or Keep mine as a copy.';
-  tabBar('This song was changed in another tab.',true); }
+  tabBar('This song was changed in another tab.',true); storeProj(!tabOwnsProj(key)); /* the slot now says: changes not saved */
+  if(document.visibilityState==='hidden') setTimeout(tabLeave,0); /* asked while nobody looks at this tab: keep it as a copy now (fix 1) */ }
 function tabBusy(){ if(!TAB.ask) return false; tabBar('This song was changed in another tab.',true); toast('First choose: Load it, or Keep mine as a copy.'); return true; }
 function tabClear(){ TAB.ask=null; $('#tabBar').hidden=true; if(SAVE_FAIL==='this song was changed in another tab') SAVE_FAIL=''; $('#saveState').title=''; }
-function tabBar(text,ask,kind){ const b=$('#tabBar'); b.dataset.kind=kind||(ask?'ask':'note'); $('#tabBarT').textContent=text; $('#tabLoad').hidden=$('#tabKeep').hidden=!ask; $('#tabOk').hidden=!!ask; b.hidden=false; }
+/* a note (not a question) goes away with OK, when another song is opened or started, or 12 s after it's seen, so it never covers the top bar for long */
+let tabNoteT=0;
+function tabBar(text,ask,kind){ const b=$('#tabBar'); b.dataset.kind=kind||(ask?'ask':'note'); $('#tabBarT').textContent=text; $('#tabLoad').hidden=$('#tabKeep').hidden=!ask; $('#tabOk').hidden=!!ask; b.hidden=false;
+  clearTimeout(tabNoteT); b.dataset.wait=''; if(!ask){ if(document.visibilityState==='hidden') b.dataset.wait='1'; else tabNoteT=setTimeout(tabNoteOff,12000); } }
+function tabNoteOff(){ const b=$('#tabBar'); if(!TAB.ask&&b.dataset.kind!=='ask'){ b.hidden=true; clearTimeout(tabNoteT); } }
+function tabNoteSeen(){ const b=$('#tabBar'); if(b.dataset.wait&&!b.hidden){ b.dataset.wait=''; clearTimeout(tabNoteT); tabNoteT=setTimeout(tabNoteOff,12000); } }
 async function tabLoadIt(){ const a=TAB.ask; if(!a){ $('#tabBar').hidden=true; return; } let r=null; try{ r=await IDB.get(a.key,'projects'); }catch(e){}
   if(PROJ.id!==a.key){ tabClear(); return; } if(!r){ tabGone(a.key); return; } tabClear(); tabReload(r); toast(`Loaded the newer “${r.name}” from the other tab`); }
-async function tabKeepMine(){ const a=TAB.ask; tabClear(); if(!a||PROJ.id!==a.key) return; clearTimeout(projAutoT); const v=Object.assign({},SONG.view);
-  PROJ=Object.assign(serialize(PROJ),{id:newSongId(),name:PROJ.name+' (copy)'}); SONG.view=v; songViewSave(); SONG.ver++; storeProj(); if(typeof undoReset==='function') undoReset(); renderTracks();
-  if(await saveNamed(true)) toast(`Your version is saved as “${PROJ.name}”. “${a.name}” stays as the other tab saved it.`); }
+/* the name of a copy: "‹name› (copy)", then "(copy 2)", "(copy 3)"… (fix 1: several tabs keeping their version never give songs with one name) */
+function copyName(root,names){ root=String(root||'Untitled song').replace(/ \(copy(?: \d+)?\)$/,''); let n=1, c=root+' (copy)'; while(names.has(c)) c=`${root} (copy ${++n})`; return c; }
+/* write a copy with the first free copy name, picked inside the write itself, so two tabs doing it at once never pick the same name */
+function tabCopyPut(rec,root){ return IDB.open().then(db=>new Promise((res,rej)=>{ const t=db.transaction('projects','readwrite'), st=t.objectStore('projects'), g=st.getAll(); let name;
+  g.onsuccess=()=>{ name=copyName(root,new Set((g.result||[]).filter(r=>r&&r.key!==rec.key).map(r=>r.name))); rec.name=name; if(rec.proj) rec.proj.name=name; st.put(rec,rec.key); };
+  t.oncomplete=()=>res(name); t.onerror=()=>rej(t.error); t.onabort=()=>rej(t.error||new Error('storage write cancelled')); })); }
+/* auto: this tab was hidden or closed with the question open, so its version is kept without asking (fix 1) */
+async function tabKeepMine(auto){ const a=TAB.ask; tabClear(); if(!a||PROJ.id!==a.key) return; clearTimeout(projAutoT); const v=Object.assign({},SONG.view), key=newSongId(), e=TAB.edits;
+  const root=PROJ.name; /* this tab's name for it (it may have been renamed here) */
+  PROJ=Object.assign(serialize(PROJ),{id:key,name:copyName(root,new Set())}); SONG.view=v; songViewSave(); SONG.ver++; TAB.copyOf={id:key,name:root}; storeProj(); /* if the page goes now, the next page load finishes the copy */
+  if(typeof undoReset==='function') undoReset(); renderTracks();
+  const rec=tabStamp(songRec(key),0); let name;
+  try{ name=await tabCopyPut(rec,root); }catch(x){ SAVE_FAIL=(x&&x.message)||'storage is blocked'; if(PROJ.id===key) $('#saveState').textContent='Not saved'; toast('Couldn’t save in this browser: '+SAVE_FAIL); return; }
+  TAB.copyOf=null; SAVE_FAIL=''; tabSend({t:'saved',key,rev:1}); if(PROJ.id!==key) return;
+  PROJ.name=name; TAB.seen.set(key,1); TAB.saved=e; storeProj(); renderTracks(); $('#saveState').textContent='Saved '+new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit'});
+  if(auto) tabBar(`“${a.name}” was changed in another tab while this tab had changes too, so your version is saved as “${name}”.`,false);
+  else toast(`Your version is saved as “${name}”. “${a.name}” stays as the other tab saved it.`); }
+/* hidden or closing with the question open: keep this tab's version as a copy straight away, so nothing depends on a later page load (fix 1) */
+function tabLeave(){ if(TAB.ask&&TAB.ask.key===PROJ.id) tabKeepMine(true); }
 /* deleted in another tab: it stays open here and saves as a new song (a new id), never back under the deleted one */
 function tabGone(key,now){ if(PROJ.id!==key) return; const name=PROJ.name, keep=!!TAB.ask||tabDirty()||!!now; tabClear(); TAB.seen.delete(key); clearTimeout(projAutoT);
   const v=Object.assign({},SONG.view); PROJ.id=newSongId(); SONG.view=v; songViewSave(); storeProj();
@@ -4812,8 +4866,9 @@ async function tabAlive(id){ if(!id||id===TAB.id||!navigator.locks||!navigator.l
 try{ if(navigator.locks) navigator.locks.request('sk-tab-'+TAB.id,()=>new Promise(()=>{})).catch(()=>{}); }catch(e){}
 try{ TAB.bc=new BroadcastChannel('studio-keys-songs'); TAB.bc.onmessage=e=>tabIn(e.data); }catch(e){}
 addEventListener('storage',e=>{ if(e.key==='studiokeys.tabMsg'&&e.newValue){ let m=null; try{ m=JSON.parse(e.newValue); }catch(x){} tabIn(m); } });
-document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible') tabCheck(); });
-$('#tabLoad').onclick=tabLoadIt; $('#tabKeep').onclick=tabKeepMine; $('#tabOk').onclick=()=>{ $('#tabBar').hidden=true; };
+document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible'){ tabCheck(); tabNoteSeen(); } else tabLeave(); });
+addEventListener('pagehide',tabLeave);
+$('#tabLoad').onclick=tabLoadIt; $('#tabKeep').onclick=()=>tabKeepMine(false); $('#tabOk').onclick=()=>{ $('#tabBar').hidden=true; };
 
 
 /* ---------- offline brain: turns common phrases into song actions when the AI isn't reachable ---------- */
