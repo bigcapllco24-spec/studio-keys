@@ -387,7 +387,8 @@ async function tabPut(key,rec,quiet){ const e=TAB.edits;
   if(out==='gone'){ tabGone(key,true); return false; }
   if(out==='changed'){ tabAsk(key); if(!quiet) tabBusy(); return false; }
   TAB.seen.set(key,rec.rev); TAB.saved=e; if(tabOwnsProj(key)) store.set('projectBase',{id:key,rev:rec.rev,tab:TAB.id});
-  tabSend({t:'saved',key,rev:rec.rev}); if(TAB.ask&&TAB.ask.key!==PROJ.id) tabClear(); return true; }
+  tabSend({t:'saved',key,rev:rec.rev}); if(TAB.ask&&TAB.ask.key!==PROJ.id) tabClear();
+  const b=$('#tabBar'); if(!TAB.ask&&b.dataset.kind==='detached'&&PROJ.id===key) b.hidden=true; /* "saved again only if you change it": now it is */ return true; }
 function tabSend(m){ m=Object.assign({tab:TAB.id,n:Math.random().toString(36).slice(2)},m); try{ if(TAB.bc) TAB.bc.postMessage(m); }catch(e){} store.set('tabMsg',m); }
 function tabForget(k){ TAB.seen.delete(k); if(TAB.ask&&TAB.ask.key===k) tabClear(); tabSend({t:'deleted',key:k}); }
 function tabIn(m){ if(!m||typeof m!=='object'||m.tab===TAB.id||!m.n||TAB.heard.includes(m.n)) return; TAB.heard.push(m.n); if(TAB.heard.length>40) TAB.heard.shift();
@@ -414,7 +415,7 @@ function tabAsk(key){ if(PROJ.id!==key) return; clearTimeout(projAutoT); TAB.ask
   tabBar('This song was changed in another tab.',true); }
 function tabBusy(){ if(!TAB.ask) return false; tabBar('This song was changed in another tab.',true); toast('First choose: Load it, or Keep mine as a copy.'); return true; }
 function tabClear(){ TAB.ask=null; $('#tabBar').hidden=true; if(SAVE_FAIL==='this song was changed in another tab') SAVE_FAIL=''; $('#saveState').title=''; }
-function tabBar(text,ask){ const b=$('#tabBar'); $('#tabBarT').textContent=text; $('#tabLoad').hidden=$('#tabKeep').hidden=!ask; $('#tabOk').hidden=!!ask; b.hidden=false; }
+function tabBar(text,ask,kind){ const b=$('#tabBar'); b.dataset.kind=kind||(ask?'ask':'note'); $('#tabBarT').textContent=text; $('#tabLoad').hidden=$('#tabKeep').hidden=!ask; $('#tabOk').hidden=!!ask; b.hidden=false; }
 async function tabLoadIt(){ const a=TAB.ask; if(!a){ $('#tabBar').hidden=true; return; } let r=null; try{ r=await IDB.get(a.key,'projects'); }catch(e){}
   if(PROJ.id!==a.key){ tabClear(); return; } if(!r){ tabGone(a.key); return; } tabClear(); tabReload(r); toast(`Loaded the newer “${r.name}” from the other tab`); }
 async function tabKeepMine(){ const a=TAB.ask; tabClear(); if(!a||PROJ.id!==a.key) return; clearTimeout(projAutoT); const v=Object.assign({},SONG.view);
@@ -425,7 +426,7 @@ function tabGone(key,now){ if(PROJ.id!==key) return; const name=PROJ.name, keep=
   const v=Object.assign({},SONG.view); PROJ.id=newSongId(); SONG.view=v; songViewSave(); storeProj();
   if(keep){ saveNamed(true); tabBar(`“${name}” was deleted in another tab. Your version here is saved as a new song.`,false); return; }
   DETACH={id:PROJ.id,snap:snapState()}; store.set('detached',PROJ.id); $('#saveState').textContent='Not saved';
-  tabBar(`“${name}” was deleted in another tab. It stays open here and is saved again, as a new song, only if you change it.`,false); }
+  tabBar(`“${name}” was deleted in another tab. It stays open here and is saved again, as a new song, only if you change it.`,false,'detached'); }
 /* is the tab that wrote localStorage 'project' still open? (each tab holds a lock named after it while it lives) */
 async function tabAlive(id){ if(!id||id===TAB.id||!navigator.locks||!navigator.locks.query) return false; try{ const q=await navigator.locks.query(); return (q.held||[]).some(l=>l.name==='sk-tab-'+id); }catch(e){ return false; } }
 try{ if(navigator.locks) navigator.locks.request('sk-tab-'+TAB.id,()=>new Promise(()=>{})).catch(()=>{}); }catch(e){}
